@@ -10,14 +10,14 @@ Motor do Wanda: valida código Python de alunos, executa em containers Docker e 
 - O `.env` não é aberto nem exibido. As variáveis estão no `.env.example`.
 
 ## Git
-- Cada item ganha uma branch própria, criada a partir da `v2`, com tipo e nome curto (ex.: `feature/duelos-em-fila`, `fix/expirar-desafio`, `refactor/limpeza`). Commits vão nessa branch.
+- Ao começar um item, se a branch atual for a `v2`, crie a branch dele a partir dela antes de gravar qualquer arquivo, com tipo e nome curto (ex.: `feature/duelos-em-fila`, `fix/expirar-desafio`, `refactor/limpeza`), e diga ao usuário o nome escolhido. Commits do item vão nessa branch.
 - Mensagem de commit: `tipo: o que mudou`, em português, numa linha curta. Tipos: `feat`, `fix`, `refactor`, `test`, `docs`, `chore`.
 - O commit leva só a mensagem: sem `Co-Authored-By`, link de sessão ou menção a IA.
 - Sem merge e sem PR. Push só quando pedido. Nunca trabalhe na `main` (push nela faz deploy em produção) nem na `develop`.
 - `git add` com caminhos explícitos, nunca `-A` ou `.`: há artefatos que não devem entrar em commit.
 
 ## Agent skills
-- **Issues:** markdown local em `issues/<ITEM>/`, versionado. Antes de começar um ticket, leia `docs/agents/issue-tracker.md` (formato e atualização do `Status:`).
+- **Issues:** markdown local em `issues/<nome-do-item>/`, versionado. Antes de começar um ticket, leia `docs/agents/issue-tracker.md` (formato e atualização do `Status:`).
 - **Rótulos de triagem:** os cinco padrão, numa linha `Triagem:` do ticket. Veja `docs/agents/triage-labels.md`.
 - **Docs de domínio:** um contexto só (`GLOSSARY.md` e `docs/adr/` na raiz). Veja `docs/agents/domain.md`.
 
