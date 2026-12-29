@@ -39,9 +39,16 @@ def ask_openai(prompt: str, api_key: str) -> dict:
             span.set_attribute("openai.tokens_prompt", answer.usage.prompt_tokens)
             span.set_attribute("openai.tokens_completion", answer.usage.completion_tokens)
 
-            return json.loads(answer.choices[0].message.content)
+            resultado = json.loads(answer.choices[0].message.content)
+            if not isinstance(resultado, dict):
+                raise ValueError("Resposta da IA nao e um objeto JSON")
+            return {
+                "pensamento": str(resultado.get("pensamento", "")),
+                "resposta": str(resultado.get("resposta", "")),
+            }
 
-        except OpenAIError as e:
+        # ValueError: JSON cortado ou invalido. TypeError: resposta sem conteudo.
+        except (OpenAIError, ValueError, TypeError) as e:
             span.record_exception(e)
             span.set_status(trace.StatusCode.ERROR)
             logger.error("Erro na chamada OpenAI. excecao=%s", type(e).__name__)
