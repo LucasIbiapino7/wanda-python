@@ -10,7 +10,9 @@ Motor do Wanda: valida código Python de alunos, executa em containers Docker e 
 - O `.env` não é aberto nem exibido. As variáveis estão no `.env.example`.
 
 ## Git
-- Cada item ganha uma branch própria, criada a partir da `v2` e com o código do item como nome (ex.: `M-07`). Commits vão nessa branch.
+- Cada item ganha uma branch própria, criada a partir da `v2`, com tipo e nome curto (ex.: `feature/duelos-em-fila`, `fix/expirar-desafio`, `refactor/limpeza`). Commits vão nessa branch.
+- Mensagem de commit: `tipo: o que mudou`, em português, numa linha curta. Tipos: `feat`, `fix`, `refactor`, `test`, `docs`, `chore`.
+- O commit leva só a mensagem: sem `Co-Authored-By`, link de sessão ou menção a IA.
 - Sem merge e sem PR. Push só quando pedido. Nunca trabalhe na `main` (push nela faz deploy em produção) nem na `develop`.
 - `git add` com caminhos explícitos, nunca `-A` ou `.`: há artefatos que não devem entrar em commit.
 
