@@ -44,7 +44,7 @@ def ask_openai(prompt: str, api_key: str) -> dict:
         except OpenAIError as e:
             span.record_exception(e)
             span.set_status(trace.StatusCode.ERROR)
-            logger.error("Erro na chamada OpenAI", exc_info=True)
+            logger.error("Erro na chamada OpenAI. excecao=%s", type(e).__name__)
             return {"pensamento": "", "resposta": ""}
 
 

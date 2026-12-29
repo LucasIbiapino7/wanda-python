@@ -3,7 +3,7 @@
 Motor do Wanda: valida código Python de alunos, executa em containers Docker e gera dicas com a OpenAI. O único cliente é a API Java.
 
 ## Regras invioláveis
-- Código de aluno só é EXECUTADO via `wanda_python/runner/container_runner.py`, em container isolado. Fora dele, nada de `exec()` ou `eval()` sobre código de aluno; analisar sem executar (`ast.parse()`, `compile()`) pode. Se encontrar execução fora do container, é legado a remover: não chame, não copie, não estenda.
+- Código de aluno só é executado via `wanda_python/runner/container_runner.py`, em container isolado. Fora dele, é proibido executar código de aluno, inclusive com `exec()` ou `eval()`. Análise estática com `ast.parse()` ou `compile()` é permitida.
 - As proteções do container (sem rede, somente leitura, sem privilégios, limites de memória, CPU, processos e tempo) nunca são afrouxadas para fazer algo funcionar.
 - A dica nunca entrega a função pronta; no máximo, mostra o trecho do passo atual.
 - Logs levam só identificadores (`session_id`, `game`, `function`, nome do container). Nunca registre nome, e-mail, código do aluno, a saída dele (stdout/stderr) nem mensagem de erro gerada pelo código dele.
@@ -27,7 +27,7 @@ Motor do Wanda: valida código Python de alunos, executa em containers Docker e 
 
 ## Rodar e testar
 - Só via Docker: `docker compose up --build -d`. O código é copiado para a imagem, então toda mudança exige rebuild antes de testar. O compose usa a rede externa `wanda-network` (`docker network create wanda-network` se ela não existir).
-- O `requirements.txt` é a fonte de verdade das dependências: dependência nova entra nele e pede rebuild. Poetry, `pyproject.toml` e o caminho manual do README são legado; não use.
+- O `requirements.txt` é a fonte de verdade das dependências: dependência nova entra nele e pede rebuild.
 - Teste novo: pytest em `tests/`, versionado. Se o pytest ainda não estiver configurado, avise em vez de configurar por conta própria.
 - Os scripts `test_*.py` da raiz são legado. Servem para conferir (`docker exec wanda-python python test_container.py` imprime resultados para leitura humana), mas não crie novos.
 

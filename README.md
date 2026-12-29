@@ -6,13 +6,8 @@ Microserviço Python da plataforma Wanda. Responsável pela validação e feedba
 
 ## Pré-requisitos
 
-**Para rodar com Docker:**
 - Docker
 - Docker Compose
-
-**Para rodar manualmente:**
-- Python 3.12
-- Poetry
 
 ---
 
@@ -43,40 +38,22 @@ cp .env.example .env
 
 ## Rodando com Docker
 
+O Compose usa a rede externa `wanda-network`. Se ela não existir, crie-a antes de subir o serviço.
+
 ```bash
-# Sobe o container (builda a imagem na primeira vez)
-docker-compose up --build
+docker network create wanda-network
+```
 
-# Rodar em background
-docker-compose up --build -d
+Construa a imagem e suba o serviço em segundo plano.
 
-# Parar
-docker-compose down
+```bash
+docker compose up --build -d
 ```
 
 A aplicação estará disponível em `http://localhost:8000`.
 
-> **Atenção:** o compose usa a rede externa `wanda-network`. Se ela não existir, crie antes:
-> ```bash
-> docker network create wanda-network
-> ```
-
----
-
-## Rodando manualmente
-
-O projeto usa **python-dotenv** — as variáveis são lidas automaticamente do `.env` na raiz do projeto. Basta configurar o `.env` e rodar:
+Para parar o serviço, rode o comando abaixo.
 
 ```bash
-poetry run uvicorn wanda_python.app:app --host 0.0.0.0 --port 8000
-```
-
-A aplicação estará disponível em `http://localhost:8000`.
-
----
-
-## Instalando dependências
-
-```bash
-poetry install
+docker compose down
 ```

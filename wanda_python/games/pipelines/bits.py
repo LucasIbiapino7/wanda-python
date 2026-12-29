@@ -61,12 +61,6 @@ class BitsPipeline:
             "answer": answer,
             "thought": thought
         }
-    
-    def _parse_ast(self, code: str) -> Optional[ast.AST]:
-        try:
-            return ast.parse(code)
-        except SyntaxError:
-            return None
 
     def run(self, code: str, assistant_style: str, function_name: str, openai_api_key: str) -> Dict[str, Any]:
         style = _normalize_style(assistant_style)

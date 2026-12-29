@@ -1,0 +1,684 @@
+{
+  "feedback/bits/assinatura_errada": {
+    "corpo": {
+      "answer": "Assinatura incorreta. Esperado:\n(bit8, bit16, bit32, firewall, opp_last).",
+      "thought": "",
+      "valid": false
+    },
+    "status": 200
+  },
+  "feedback/bits/correta": {
+    "corpo": {
+      "answer": "<texto da IA preenchido>",
+      "thought": "<texto da IA preenchido>",
+      "valid": true
+    },
+    "status": 200
+  },
+  "feedback/bits/erro_execucao": {
+    "corpo": {
+      "answer": "<texto da IA preenchido>",
+      "thought": "<texto da IA preenchido>",
+      "valid": true
+    },
+    "status": 200
+  },
+  "feedback/bits/erro_sintaxe": {
+    "corpo": {
+      "answer": "<texto da IA preenchido>",
+      "thought": "<texto da IA preenchido>",
+      "valid": false
+    },
+    "status": 200
+  },
+  "feedback/bits/import_proibido": {
+    "corpo": {
+      "answer": "Seu código parece conter alguns comandos que podem ser perigosos ou proibidos:\n\nEncontrado import proibido: 'import os'. Uso do módulo os é proibido\n\nPara manter o ambiente seguro, desabilitamos o uso desses módulos/funções. Por favor, remova esses trechos de código. ",
+      "thought": "",
+      "valid": false
+    },
+    "status": 200
+  },
+  "feedback/bits/laco_infinito": {
+    "corpo": {
+      "answer": "<texto da IA preenchido>",
+      "thought": "<texto da IA preenchido>",
+      "valid": true
+    },
+    "status": 200
+  },
+  "feedback/jokenpo1/assinatura_errada": {
+    "corpo": {
+      "answer": "A função 'strategy' existe, mas os parâmetros não batem.\nUse: card1, card2, card3.",
+      "thought": "",
+      "valid": false
+    },
+    "status": 200
+  },
+  "feedback/jokenpo1/correta": {
+    "corpo": {
+      "answer": "<texto da IA preenchido>",
+      "thought": "<texto da IA preenchido>",
+      "valid": true
+    },
+    "status": 200
+  },
+  "feedback/jokenpo1/erro_execucao": {
+    "corpo": {
+      "answer": "<texto da IA preenchido>",
+      "thought": "<texto da IA preenchido>",
+      "valid": true
+    },
+    "status": 200
+  },
+  "feedback/jokenpo1/erro_sintaxe": {
+    "corpo": {
+      "answer": "<texto da IA preenchido>",
+      "thought": "<texto da IA preenchido>",
+      "valid": false
+    },
+    "status": 200
+  },
+  "feedback/jokenpo1/import_proibido": {
+    "corpo": {
+      "answer": "Seu código parece conter alguns comandos que podem ser perigosos ou proibidos:\n\nEncontrado import proibido: 'import os'. Uso do módulo os é proibido\n\nPara manter o ambiente seguro, desabilitamos o uso desses módulos/funções. Por favor, remova esses trechos de código. ",
+      "thought": "",
+      "valid": false
+    },
+    "status": 200
+  },
+  "feedback/jokenpo1/laco_infinito": {
+    "corpo": {
+      "answer": "<texto da IA preenchido>",
+      "thought": "<texto da IA preenchido>",
+      "valid": true
+    },
+    "status": 200
+  },
+  "feedback/jokenpo2/assinatura_errada": {
+    "corpo": {
+      "answer": "A função 'strategy' existe, mas os parâmetros não batem.\nUse: card1, card2, opponentCard1, opponentCard2.",
+      "thought": "",
+      "valid": false
+    },
+    "status": 200
+  },
+  "feedback/jokenpo2/correta": {
+    "corpo": {
+      "answer": "<texto da IA preenchido>",
+      "thought": "<texto da IA preenchido>",
+      "valid": true
+    },
+    "status": 200
+  },
+  "feedback/jokenpo2/erro_execucao": {
+    "corpo": {
+      "answer": "<texto da IA preenchido>",
+      "thought": "<texto da IA preenchido>",
+      "valid": true
+    },
+    "status": 200
+  },
+  "feedback/jokenpo2/erro_sintaxe": {
+    "corpo": {
+      "answer": "<texto da IA preenchido>",
+      "thought": "<texto da IA preenchido>",
+      "valid": false
+    },
+    "status": 200
+  },
+  "feedback/jokenpo2/import_proibido": {
+    "corpo": {
+      "answer": "Seu código parece conter alguns comandos que podem ser perigosos ou proibidos:\n\nEncontrado import proibido: 'import os'. Uso do módulo os é proibido\n\nPara manter o ambiente seguro, desabilitamos o uso desses módulos/funções. Por favor, remova esses trechos de código. ",
+      "thought": "",
+      "valid": false
+    },
+    "status": 200
+  },
+  "feedback/jokenpo2/laco_infinito": {
+    "corpo": {
+      "answer": "<texto da IA preenchido>",
+      "thought": "<texto da IA preenchido>",
+      "valid": true
+    },
+    "status": 200
+  },
+  "run/bits/assinatura_errada": {
+    "corpo": {
+      "answer": "Assinatura incorreta. Esperado:\n(bit8, bit16, bit32, firewall, opp_last).",
+      "thought": "",
+      "valid": false
+    },
+    "status": 200
+  },
+  "run/bits/correta": {
+    "corpo": {
+      "answer": "<texto da IA preenchido>",
+      "thought": "<texto da IA preenchido>",
+      "valid": true
+    },
+    "status": 200
+  },
+  "run/bits/erro_execucao": {
+    "corpo": {
+      "answer": "<texto da IA preenchido>",
+      "thought": "<texto da IA preenchido>",
+      "valid": false
+    },
+    "status": 200
+  },
+  "run/bits/erro_sintaxe": {
+    "corpo": {
+      "answer": "<texto da IA preenchido>",
+      "thought": "<texto da IA preenchido>",
+      "valid": false
+    },
+    "status": 200
+  },
+  "run/bits/import_proibido": {
+    "corpo": {
+      "answer": "Seu código parece conter alguns comandos que podem ser perigosos ou proibidos:\n\nEncontrado import proibido: 'import os'. Uso do módulo os é proibido\n\nPara manter o ambiente seguro, desabilitamos o uso desses módulos/funções. Por favor, remova esses trechos de código. ",
+      "thought": "",
+      "valid": false
+    },
+    "status": 200
+  },
+  "run/bits/laco_infinito": {
+    "corpo": {
+      "answer": "Sua função demorou demais para executar. Verifique se há loops infinitos.",
+      "thought": "",
+      "valid": false
+    },
+    "status": 200
+  },
+  "run/jokenpo1/assinatura_errada": {
+    "corpo": {
+      "answer": "A função 'strategy' existe, mas os parâmetros não batem.\nUse: card1, card2, card3.",
+      "thought": "",
+      "valid": false
+    },
+    "status": 200
+  },
+  "run/jokenpo1/correta": {
+    "corpo": {
+      "answer": "Resultados dos testes (10 de 10 retornaram uma carta válida):\n\nTeste 1: card1=\"pedra\", card2=\"pedra\", card3=\"papel\" → retornou \"pedra\" ✓\nTeste 2: card1=\"pedra\", card2=\"papel\", card3=\"tesoura\" → retornou \"pedra\" ✓\nTeste 3: card1=\"papel\", card2=\"papel\", card3=\"pedra\" → retornou \"papel\" ✓\nTeste 4: card1=\"tesoura\", card2=\"tesoura\", card3=\"papel\" → retornou \"tesoura\" ✓\nTeste 5: card1=\"pedra\", card2=\"papel\", card3=\"papel\" → retornou \"pedra\" ✓\nTeste 6: card1=\"tesoura\", card2=\"papel\", card3=\"tesoura\" → retornou \"tesoura\" ✓\nTeste 7: card1=\"papel\", card2=\"pedra\", card3=\"pedra\" → retornou \"papel\" ✓\nTeste 8: card1=\"tesoura\", card2=\"papel\", card3=\"papel\" → retornou \"tesoura\" ✓\nTeste 9: card1=\"papel\", card2=\"tesoura\", card3=\"tesoura\" → retornou \"papel\" ✓\nTeste 10: card1=\"pedra\", card2=\"tesoura\", card3=\"pedra\" → retornou \"pedra\" ✓\n\n<texto da IA preenchido>",
+      "thought": "<texto da IA preenchido>",
+      "valid": true
+    },
+    "status": 200
+  },
+  "run/jokenpo1/erro_execucao": {
+    "corpo": {
+      "answer": "<texto da IA preenchido>",
+      "thought": "<texto da IA preenchido>",
+      "valid": false
+    },
+    "status": 200
+  },
+  "run/jokenpo1/erro_sintaxe": {
+    "corpo": {
+      "answer": "<texto da IA preenchido>",
+      "thought": "<texto da IA preenchido>",
+      "valid": false
+    },
+    "status": 200
+  },
+  "run/jokenpo1/import_proibido": {
+    "corpo": {
+      "answer": "Seu código parece conter alguns comandos que podem ser perigosos ou proibidos:\n\nEncontrado import proibido: 'import os'. Uso do módulo os é proibido\n\nPara manter o ambiente seguro, desabilitamos o uso desses módulos/funções. Por favor, remova esses trechos de código. ",
+      "thought": "",
+      "valid": false
+    },
+    "status": 200
+  },
+  "run/jokenpo1/laco_infinito": {
+    "corpo": {
+      "answer": "Sua função demorou demais para executar. Verifique se há loops infinitos.",
+      "thought": "",
+      "valid": false
+    },
+    "status": 200
+  },
+  "run/jokenpo2/assinatura_errada": {
+    "corpo": {
+      "answer": "A função 'strategy' existe, mas os parâmetros não batem.\nUse: card1, card2, opponentCard1, opponentCard2.",
+      "thought": "",
+      "valid": false
+    },
+    "status": 200
+  },
+  "run/jokenpo2/correta": {
+    "corpo": {
+      "answer": "Resultados dos testes (10 de 10 retornaram uma carta válida):\n\nTeste 1: card1=\"pedra\", card2=\"papel\", opponentCard1=\"tesoura\", opponentCard2=\"pedra\" → retornou \"pedra\" ✓\nTeste 2: card1=\"papel\", card2=\"pedra\", opponentCard1=\"papel\", opponentCard2=\"tesoura\" → retornou \"papel\" ✓\nTeste 3: card1=\"tesoura\", card2=\"tesoura\", opponentCard1=\"pedra\", opponentCard2=\"papel\" → retornou \"tesoura\" ✓\nTeste 4: card1=\"pedra\", card2=\"pedra\", opponentCard1=\"papel\", opponentCard2=\"tesoura\" → retornou \"pedra\" ✓\nTeste 5: card1=\"papel\", card2=\"papel\", opponentCard1=\"pedra\", opponentCard2=\"tesoura\" → retornou \"papel\" ✓\nTeste 6: card1=\"tesoura\", card2=\"tesoura\", opponentCard1=\"pedra\", opponentCard2=\"papel\" → retornou \"tesoura\" ✓\nTeste 7: card1=\"pedra\", card2=\"papel\", opponentCard1=\"pedra\", opponentCard2=\"tesoura\" → retornou \"pedra\" ✓\nTeste 8: card1=\"pedra\", card2=\"tesoura\", opponentCard1=\"papel\", opponentCard2=\"papel\" → retornou \"pedra\" ✓\nTeste 9: card1=\"papel\", card2=\"tesoura\", opponentCard1=\"pedra\", opponentCard2=\"pedra\" → retornou \"papel\" ✓\nTeste 10: card1=\"pedra\", card2=\"tesoura\", opponentCard1=\"tesoura\", opponentCard2=\"papel\" → retornou \"pedra\" ✓\n\n<texto da IA preenchido>",
+      "thought": "<texto da IA preenchido>",
+      "valid": true
+    },
+    "status": 200
+  },
+  "run/jokenpo2/erro_execucao": {
+    "corpo": {
+      "answer": "<texto da IA preenchido>",
+      "thought": "<texto da IA preenchido>",
+      "valid": false
+    },
+    "status": 200
+  },
+  "run/jokenpo2/erro_sintaxe": {
+    "corpo": {
+      "answer": "<texto da IA preenchido>",
+      "thought": "<texto da IA preenchido>",
+      "valid": false
+    },
+    "status": 200
+  },
+  "run/jokenpo2/import_proibido": {
+    "corpo": {
+      "answer": "Seu código parece conter alguns comandos que podem ser perigosos ou proibidos:\n\nEncontrado import proibido: 'import os'. Uso do módulo os é proibido\n\nPara manter o ambiente seguro, desabilitamos o uso desses módulos/funções. Por favor, remova esses trechos de código. ",
+      "thought": "",
+      "valid": false
+    },
+    "status": 200
+  },
+  "run/jokenpo2/laco_infinito": {
+    "corpo": {
+      "answer": "Sua função demorou demais para executar. Verifique se há loops infinitos.",
+      "thought": "",
+      "valid": false
+    },
+    "status": 200
+  },
+  "session/bits/correta": {
+    "apos_delete": {
+      "corpo": {
+        "error": "SESSION_NOT_FOUND",
+        "errorDetail": "Sessão '<id da sessão>' não existe ou já foi encerrada.",
+        "player1Choice": null,
+        "player2Choice": null
+      },
+      "status": 200
+    },
+    "criacao": {
+      "corpo": {
+        "sessionId": "<id da sessão>"
+      },
+      "status": 200
+    },
+    "encerramento": {
+      "corpo": {
+        "message": "Sessão encerrada."
+      },
+      "status": 200
+    },
+    "rodada": {
+      "corpo": {
+        "error": null,
+        "errorDetail": null,
+        "player1Choice": "BIT8",
+        "player2Choice": "BIT8"
+      },
+      "status": 200
+    }
+  },
+  "session/bits/erro_execucao": {
+    "apos_delete": {
+      "corpo": {
+        "error": "SESSION_NOT_FOUND",
+        "errorDetail": "Sessão '<id da sessão>' não existe ou já foi encerrada.",
+        "player1Choice": null,
+        "player2Choice": null
+      },
+      "status": 200
+    },
+    "apos_erro": {
+      "corpo": {
+        "error": "SESSION_NOT_FOUND",
+        "errorDetail": "Sessão '<id da sessão>' não existe ou já foi encerrada.",
+        "player1Choice": null,
+        "player2Choice": null
+      },
+      "status": 200
+    },
+    "criacao": {
+      "corpo": {
+        "sessionId": "<id da sessão>"
+      },
+      "status": 200
+    },
+    "encerramento": {
+      "corpo": {
+        "message": "Sessão encerrada."
+      },
+      "status": 200
+    },
+    "rodada": {
+      "corpo": {
+        "error": "EXECUTION_ERROR",
+        "errorDetail": "Erro proposital da conferência",
+        "player1Choice": null,
+        "player2Choice": null
+      },
+      "status": 200
+    }
+  },
+  "session/bits/inexistente": {
+    "rodada": {
+      "corpo": {
+        "error": "SESSION_NOT_FOUND",
+        "errorDetail": "Sessão '<id da sessão>' não existe ou já foi encerrada.",
+        "player1Choice": null,
+        "player2Choice": null
+      },
+      "status": 200
+    }
+  },
+  "session/bits/laco_infinito": {
+    "apos_delete": {
+      "corpo": {
+        "error": "SESSION_NOT_FOUND",
+        "errorDetail": "Sessão '<id da sessão>' não existe ou já foi encerrada.",
+        "player1Choice": null,
+        "player2Choice": null
+      },
+      "status": 200
+    },
+    "apos_erro": {
+      "corpo": {
+        "error": "SESSION_NOT_FOUND",
+        "errorDetail": "Sessão '<id da sessão>' não existe ou já foi encerrada.",
+        "player1Choice": null,
+        "player2Choice": null
+      },
+      "status": 200
+    },
+    "criacao": {
+      "corpo": {
+        "sessionId": "<id da sessão>"
+      },
+      "status": 200
+    },
+    "encerramento": {
+      "corpo": {
+        "message": "Sessão encerrada."
+      },
+      "status": 200
+    },
+    "rodada": {
+      "corpo": {
+        "error": "TIMEOUT",
+        "errorDetail": "Tempo limite do round atingido.",
+        "player1Choice": null,
+        "player2Choice": null
+      },
+      "status": 200
+    }
+  },
+  "session/jokenpo2/correta": {
+    "apos_delete": {
+      "corpo": {
+        "error": "SESSION_NOT_FOUND",
+        "errorDetail": "Sessão '<id da sessão>' não existe ou já foi encerrada.",
+        "player1Choice": null,
+        "player2Choice": null
+      },
+      "status": 200
+    },
+    "criacao": {
+      "corpo": {
+        "sessionId": "<id da sessão>"
+      },
+      "status": 200
+    },
+    "encerramento": {
+      "corpo": {
+        "message": "Sessão encerrada."
+      },
+      "status": 200
+    },
+    "rodada": {
+      "corpo": {
+        "error": null,
+        "errorDetail": null,
+        "player1Choice": "pedra",
+        "player2Choice": "pedra"
+      },
+      "status": 200
+    }
+  },
+  "session/jokenpo2/erro_execucao": {
+    "apos_delete": {
+      "corpo": {
+        "error": "SESSION_NOT_FOUND",
+        "errorDetail": "Sessão '<id da sessão>' não existe ou já foi encerrada.",
+        "player1Choice": null,
+        "player2Choice": null
+      },
+      "status": 200
+    },
+    "apos_erro": {
+      "corpo": {
+        "error": "SESSION_NOT_FOUND",
+        "errorDetail": "Sessão '<id da sessão>' não existe ou já foi encerrada.",
+        "player1Choice": null,
+        "player2Choice": null
+      },
+      "status": 200
+    },
+    "criacao": {
+      "corpo": {
+        "sessionId": "<id da sessão>"
+      },
+      "status": 200
+    },
+    "encerramento": {
+      "corpo": {
+        "message": "Sessão encerrada."
+      },
+      "status": 200
+    },
+    "rodada": {
+      "corpo": {
+        "error": "EXECUTION_ERROR",
+        "errorDetail": "Erro proposital da conferência",
+        "player1Choice": null,
+        "player2Choice": null
+      },
+      "status": 200
+    }
+  },
+  "session/jokenpo2/inexistente": {
+    "rodada": {
+      "corpo": {
+        "error": "SESSION_NOT_FOUND",
+        "errorDetail": "Sessão '<id da sessão>' não existe ou já foi encerrada.",
+        "player1Choice": null,
+        "player2Choice": null
+      },
+      "status": 200
+    }
+  },
+  "session/jokenpo2/laco_infinito": {
+    "apos_delete": {
+      "corpo": {
+        "error": "SESSION_NOT_FOUND",
+        "errorDetail": "Sessão '<id da sessão>' não existe ou já foi encerrada.",
+        "player1Choice": null,
+        "player2Choice": null
+      },
+      "status": 200
+    },
+    "apos_erro": {
+      "corpo": {
+        "error": "SESSION_NOT_FOUND",
+        "errorDetail": "Sessão '<id da sessão>' não existe ou já foi encerrada.",
+        "player1Choice": null,
+        "player2Choice": null
+      },
+      "status": 200
+    },
+    "criacao": {
+      "corpo": {
+        "sessionId": "<id da sessão>"
+      },
+      "status": 200
+    },
+    "encerramento": {
+      "corpo": {
+        "message": "Sessão encerrada."
+      },
+      "status": 200
+    },
+    "rodada": {
+      "corpo": {
+        "error": "TIMEOUT",
+        "errorDetail": "Tempo limite do round atingido.",
+        "player1Choice": null,
+        "player2Choice": null
+      },
+      "status": 200
+    }
+  },
+  "validate/bits/assinatura_errada": {
+    "corpo": {
+      "answer": "Assinatura incorreta. Esperado:\n(bit8, bit16, bit32, firewall, opp_last).",
+      "thought": "",
+      "valid": false
+    },
+    "status": 200
+  },
+  "validate/bits/correta": {
+    "corpo": {
+      "answer": "aceita",
+      "thought": "",
+      "valid": true
+    },
+    "status": 200
+  },
+  "validate/bits/erro_execucao": {
+    "corpo": {
+      "answer": "<texto da IA preenchido>",
+      "thought": "<texto da IA preenchido>",
+      "valid": false
+    },
+    "status": 200
+  },
+  "validate/bits/erro_sintaxe": {
+    "corpo": {
+      "answer": "<texto da IA preenchido>",
+      "thought": "<texto da IA preenchido>",
+      "valid": false
+    },
+    "status": 200
+  },
+  "validate/bits/import_proibido": {
+    "corpo": {
+      "answer": "Seu código parece conter alguns comandos que podem ser perigosos ou proibidos:\n\nEncontrado import proibido: 'import os'. Uso do módulo os é proibido\n\nPara manter o ambiente seguro, desabilitamos o uso desses módulos/funções. Por favor, remova esses trechos de código. ",
+      "thought": "",
+      "valid": false
+    },
+    "status": 200
+  },
+  "validate/bits/laco_infinito": {
+    "corpo": {
+      "answer": "Sua função demorou demais para executar. Verifique se há loops infinitos.",
+      "thought": "",
+      "valid": false
+    },
+    "status": 200
+  },
+  "validate/jokenpo1/assinatura_errada": {
+    "corpo": {
+      "answer": "A função 'strategy' existe, mas os parâmetros não batem.\nUse: card1, card2, card3.",
+      "thought": "",
+      "valid": false
+    },
+    "status": 200
+  },
+  "validate/jokenpo1/correta": {
+    "corpo": {
+      "answer": "aceita",
+      "thought": "",
+      "valid": true
+    },
+    "status": 200
+  },
+  "validate/jokenpo1/erro_execucao": {
+    "corpo": {
+      "answer": "<texto da IA preenchido>",
+      "thought": "<texto da IA preenchido>",
+      "valid": false
+    },
+    "status": 200
+  },
+  "validate/jokenpo1/erro_sintaxe": {
+    "corpo": {
+      "answer": "<texto da IA preenchido>",
+      "thought": "<texto da IA preenchido>",
+      "valid": false
+    },
+    "status": 200
+  },
+  "validate/jokenpo1/import_proibido": {
+    "corpo": {
+      "answer": "Seu código parece conter alguns comandos que podem ser perigosos ou proibidos:\n\nEncontrado import proibido: 'import os'. Uso do módulo os é proibido\n\nPara manter o ambiente seguro, desabilitamos o uso desses módulos/funções. Por favor, remova esses trechos de código. ",
+      "thought": "",
+      "valid": false
+    },
+    "status": 200
+  },
+  "validate/jokenpo1/laco_infinito": {
+    "corpo": {
+      "answer": "Sua função demorou demais para executar. Verifique se há loops infinitos.",
+      "thought": "",
+      "valid": false
+    },
+    "status": 200
+  },
+  "validate/jokenpo2/assinatura_errada": {
+    "corpo": {
+      "answer": "A função 'strategy' existe, mas os parâmetros não batem.\nUse: card1, card2, opponentCard1, opponentCard2.",
+      "thought": "",
+      "valid": false
+    },
+    "status": 200
+  },
+  "validate/jokenpo2/correta": {
+    "corpo": {
+      "answer": "aceita",
+      "thought": "",
+      "valid": true
+    },
+    "status": 200
+  },
+  "validate/jokenpo2/erro_execucao": {
+    "corpo": {
+      "answer": "<texto da IA preenchido>",
+      "thought": "<texto da IA preenchido>",
+      "valid": false
+    },
+    "status": 200
+  },
+  "validate/jokenpo2/erro_sintaxe": {
+    "corpo": {
+      "answer": "<texto da IA preenchido>",
+      "thought": "<texto da IA preenchido>",
+      "valid": false
+    },
+    "status": 200
+  },
+  "validate/jokenpo2/import_proibido": {
+    "corpo": {
+      "answer": "Seu código parece conter alguns comandos que podem ser perigosos ou proibidos:\n\nEncontrado import proibido: 'import os'. Uso do módulo os é proibido\n\nPara manter o ambiente seguro, desabilitamos o uso desses módulos/funções. Por favor, remova esses trechos de código. ",
+      "thought": "",
+      "valid": false
+    },
+    "status": 200
+  },
+  "validate/jokenpo2/laco_infinito": {
+    "corpo": {
+      "answer": "Sua função demorou demais para executar. Verifique se há loops infinitos.",
+      "thought": "",
+      "valid": false
+    },
+    "status": 200
+  }
+}

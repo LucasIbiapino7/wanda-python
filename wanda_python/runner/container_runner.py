@@ -41,7 +41,7 @@ async def _reaper_loop() -> None:
                 logger.warning("Faxineiro matando sessao abandonada. session_id=%s", sid)
                 await _kill_session(sid)
         except Exception as e:
-            logger.warning("Erro no faxineiro de sessoes. erro=%s", str(e))
+            logger.warning("Erro no faxineiro de sessoes. excecao=%s", type(e).__name__)
 
 def _execute_in_container(script: str, timeout: int = 5) -> dict:
     # nome único pro arquivo temporário
@@ -98,7 +98,7 @@ def _execute_in_container(script: str, timeout: int = 5) -> dict:
     except subprocess.TimeoutExpired:
         # timeout estourou
         # matar o container
-        logger.error("Timeout. Matando container. nome=%s", container_name)
+        logger.error("Timeout. Matando container. nome=%s erro=TIMEOUT", container_name)
         subprocess.run(
             ["docker", "kill", container_name],
             capture_output=True,  # silencia o output
@@ -115,7 +115,10 @@ def _execute_in_container(script: str, timeout: int = 5) -> dict:
 
     except Exception as e:
         # erro inesperado
-        logger.error("Erro inesperado ao executar container. erro=%s", str(e))
+        logger.error(
+            "Erro inesperado ao executar container. nome=%s erro=EXECUTION_ERROR excecao=%s",
+            container_name, type(e).__name__
+        )
         return {
             "ok": False,
             "timed_out": False,
@@ -202,8 +205,11 @@ def run_tests(code, test_cases, valid_returns, timeout=5):
     last_line = result["stdout"].strip().split("\n")[-1]
     try:
         result["results"] = json.loads(last_line)
-    except json.JSONDecodeError:
-        logger.error("Falha ao parsear JSON do container. stdout=%s", result["stdout"])
+    except json.JSONDecodeError as e:
+        logger.error(
+            "Falha ao parsear JSON do container. erro=EXECUTION_ERROR excecao=%s",
+            type(e).__name__
+        )
         result["ok"] = False
         result["stderr"] = "Erro interno ao processar resultado."
         result["results"] = []
@@ -320,7 +326,7 @@ async def execute_round(session_id: str, params_p1: list, params_p2: list, timeo
     process = session["process"] if session else None
 
     if process is None:
-        logger.error("Sessao nao encontrada. session_id=%s", session_id)
+        logger.error("Sessao nao encontrada. session_id=%s erro=SESSION_NOT_FOUND", session_id)
         return {
             "ok": False,
             "player1Choice": None,
@@ -343,8 +349,8 @@ async def execute_round(session_id: str, params_p1: list, params_p2: list, timeo
         # o script pode retornar {"error": "..."} em caso de exceção interna
         if "error" in response:
             logger.error(
-                "Erro de execucao no container. session_id=%s detalhe=%s",
-                session_id, response["error"]
+                "Erro de execucao no container. session_id=%s erro=EXECUTION_ERROR",
+                session_id
             )
             # sessão é encerrada: container em estado desconhecido após exceção
             await _kill_session(session_id)
@@ -356,10 +362,7 @@ async def execute_round(session_id: str, params_p1: list, params_p2: list, timeo
                 "errorDetail": response["error"],
             }
 
-        logger.info(
-            "Round executado. session_id=%s p1=%s p2=%s",
-            session_id, response["p1"], response["p2"]
-        )
+        logger.info("Round executado. session_id=%s", session_id)
         return {
             "ok": True,
             "player1Choice": response["p1"],
@@ -369,7 +372,7 @@ async def execute_round(session_id: str, params_p1: list, params_p2: list, timeo
         }
 
     except asyncio.TimeoutError:
-        logger.error("Timeout no round. session_id=%s", session_id)
+        logger.error("Timeout no round. session_id=%s erro=TIMEOUT", session_id)
         # encerra a sessão — container travado não é aproveitável
         await _kill_session(session_id)
         return {
@@ -381,7 +384,10 @@ async def execute_round(session_id: str, params_p1: list, params_p2: list, timeo
         }
 
     except Exception as e:
-        logger.error("Erro inesperado no round. session_id=%s erro=%s", session_id, str(e))
+        logger.error(
+            "Erro inesperado no round. session_id=%s erro=EXECUTION_ERROR excecao=%s",
+            session_id, type(e).__name__
+        )
         await _kill_session(session_id)
         return {
             "ok": False,
@@ -394,7 +400,10 @@ async def execute_round(session_id: str, params_p1: list, params_p2: list, timeo
 
 async def close_session(session_id: str) -> None:
     if session_id not in _sessions:
-        logger.warning("Tentativa de fechar sessao inexistente. session_id=%s", session_id)
+        logger.warning(
+            "Tentativa de fechar sessao inexistente. session_id=%s erro=SESSION_NOT_FOUND",
+            session_id
+        )
         return
 
     await _kill_session(session_id)
@@ -424,4 +433,7 @@ async def _kill_session(session_id: str) -> None:
         process.kill()
         await process.wait()
     except Exception as e:
-        logger.warning("Erro ao matar processo da sessao. session_id=%s erro=%s", session_id, str(e))
+        logger.warning(
+            "Erro ao matar processo da sessao. session_id=%s excecao=%s",
+            session_id, type(e).__name__
+        )

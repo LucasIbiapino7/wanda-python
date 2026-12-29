@@ -1,20 +1,15 @@
 from wanda_python.schema.validate_dto import ValidateRequest, ValidateResponse
 from dotenv import load_dotenv
 from wanda_python.validators.syntax_validator import SyntaxValidator
-from wanda_python.validators.signature_validator import SignatureValidator
 from wanda_python.validators.malicious_checker import MaliciousChecker
-from wanda_python.validators.execution_validator import ExecutionValidator
-from wanda_python.validators.semantics_validator import SemanticsValidator
 from ..games.router import resolve_pipeline
+import asyncio
+import ast
 import logging
+import os
 
 logger = logging.getLogger(__name__)
 
-import json
-
-import os
-import ast
-import asyncio
 
 class ValidateService:
 
@@ -22,10 +17,7 @@ class ValidateService:
         load_dotenv()
         self.openai_api_key = os.getenv("OPENAI_API_KEY")
         self.syntax_validator = SyntaxValidator()
-        self.signature_validator = SignatureValidator()
         self.malicious_checker = MaliciousChecker()
-        self.execution_validator = ExecutionValidator()
-        self.semantics_validator = SemanticsValidator()
 
     async def validate(self, data: ValidateRequest) -> ValidateResponse:
         logger.info('Validacao iniciada. game=%s function=%s', data.gameName, data.functionName)
@@ -82,29 +74,15 @@ class ValidateService:
             answer = response_validate["resposta"]
             return ValidateResponse.create(valid=False, answer=answer, thought=thought)
         
-        tree = ast.parse(code) # Vai ser usada nas próximas duas validações
-        # 2 Validação: Assinatura e argumentos
-        """
-        response_validate = self.signature_validator.validate_signature_and_parameters(tree, data.assistantStyle, data.functionName)
-        if response_validate:
-            return ValidateResponse.create(valid=False, answer=response_validate, thought="")
-        """
-
-        # 3 Validação: Verificando comandos maliciosos
+        tree = ast.parse(code)
+        # 2 Validação: Verificando comandos maliciosos
         malicious_errors = self.malicious_checker.validate(tree)
         if malicious_errors:
             logger.warning('Codigo malicioso detectado. game=%s function=%s', data.gameName, data.functionName)
             return ValidateResponse.create(valid=False, answer=malicious_errors, thought="")
 
-        # Caso passe em todas as validações, faz uma validação da semântica
-        """
-        semantic_feedback = self.semantics_validator.validator(code, tree, data.assistantStyle, self.openai_api_key, data.functionName)
-        thought = semantic_feedback["pensamento"]
-        answer = semantic_feedback["resposta"]
-        """
-
-        # Pega a pipeline
-        spec, pipeline = resolve_pipeline(data.gameName, data.functionName)
+        # 3 Validação: Assinatura e semântica via pipeline
+        _, pipeline = resolve_pipeline(data.gameName, data.functionName)
         out = await asyncio.to_thread(
             pipeline.feedback,
             code=data.code,
@@ -147,7 +125,7 @@ class ValidateService:
             return ValidateResponse.create(False, malicious_errors, "")
 
         # 4) Pipeline -> RUN
-        spec, pipeline = resolve_pipeline(data.gameName, data.functionName)
+        _, pipeline = resolve_pipeline(data.gameName, data.functionName)
         out = await asyncio.to_thread(
             pipeline.run,
             code=data.code,
