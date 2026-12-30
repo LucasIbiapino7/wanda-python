@@ -19,9 +19,14 @@ def _load_script():
 
 exec(_load_script())
 """
-_SESSION_START_TIMEOUT = 5
+# Maior que o limite da rodada: numa partida lenta, quem responde é o TIMEOUT dela.
+_SESSION_START_TIMEOUT = 30
 
 _sessions: dict[str, dict] = {}
+# Sessões cuja entrega falhou, já sem vaga nem container: a rodada seguinte
+# recebe EXECUTION_ERROR em vez de SESSION_NOT_FOUND. Guarda o instante da falha.
+_failed_sessions: dict[str, float] = {}
+_DELIVERY_ERROR_DETAIL = "Falha ao entregar o código ao container."
 
 _MAX_SESSIONS = int(os.environ.get("WANDA_MAX_SESSIONS", "4"))
 _MAX_SESSION_AGE = int(os.environ.get("WANDA_MAX_SESSION_AGE", "300"))
@@ -50,6 +55,9 @@ async def _reaper_loop() -> None:
             for sid in abandonadas:
                 logger.warning("Faxineiro matando sessao abandonada. session_id=%s", sid)
                 await _kill_session(sid, wait_for_start=False)
+            for sid, falhou_em in list(_failed_sessions.items()):
+                if agora - falhou_em > _MAX_SESSION_AGE:
+                    _failed_sessions.pop(sid, None)
         except Exception as e:
             logger.warning("Erro no faxineiro de sessoes. excecao=%s", type(e).__name__)
 
@@ -319,18 +327,32 @@ async def _start_session(session_id: str, session: dict, script: str) -> bool:
             process.stdin.write((json.dumps(script) + "\n").encode("utf-8"))
             await process.stdin.drain()
             # Só o carregador confirma o recebimento da linha completa.
-            if await process.stdout.readline() == b"ready\n":
-                return True
-    except Exception:
-        pass
-
-    logger.error("Falha ao entregar script. session_id=%s erro=EXECUTION_ERROR", session_id)
-    await _kill_session(session_id)
-    return False
+            if await process.stdout.readline() != b"ready\n":
+                raise RuntimeError("O carregador não confirmou o recebimento.")
+        return True
+    except Exception as e:
+        logger.error(
+            "Falha ao entregar script. session_id=%s erro=EXECUTION_ERROR excecao=%s",
+            session_id, type(e).__name__
+        )
+        # se a sessão já foi encerrada, não há rodada para avisar
+        if session_id in _sessions:
+            _failed_sessions[session_id] = time.monotonic()
+        await _kill_session(session_id)
+        return False
 
 
 async def execute_round(session_id: str, params_p1: list, params_p2: list, timeout: int = 5) -> dict:
     session = _sessions.get(session_id)
+    if session is None and _failed_sessions.pop(session_id, None) is not None:
+        logger.error("Round em sessao com entrega falha. session_id=%s erro=EXECUTION_ERROR", session_id)
+        return {
+            "ok": False,
+            "player1Choice": None,
+            "player2Choice": None,
+            "error": "EXECUTION_ERROR",
+            "errorDetail": _DELIVERY_ERROR_DETAIL,
+        }
     if session is None:
         logger.error("Sessao nao encontrada. session_id=%s erro=SESSION_NOT_FOUND", session_id)
         return {
@@ -348,7 +370,7 @@ async def execute_round(session_id: str, params_p1: list, params_p2: list, timeo
         async with asyncio.timeout(timeout):
             # A entrega continua em segundo plano se a chamada HTTP for cancelada.
             if not await asyncio.shield(session["delivery"]) or session_id not in _sessions:
-                raise ConnectionError("Falha ao entregar o código ao container.")
+                raise ConnectionError(_DELIVERY_ERROR_DETAIL)
             process = session["process"]
             process.stdin.write(payload.encode("utf-8"))
             await process.stdin.drain()
@@ -408,20 +430,23 @@ async def execute_round(session_id: str, params_p1: list, params_p2: list, timeo
 
 
 async def close_session(session_id: str) -> None:
-    if session_id not in _sessions:
+    if session_id not in _sessions and session_id not in _failed_sessions:
         logger.warning(
             "Tentativa de fechar sessao inexistente. session_id=%s erro=SESSION_NOT_FOUND",
             session_id
         )
         return
 
-    await _kill_session(session_id)
+    # não espera o Docker criar o container: a remoção segue em segundo plano
+    await _kill_session(session_id, wait_for_start=False)
     logger.info("Sessao encerrada. session_id=%s", session_id)
 
 
 async def _kill_session(session_id: str, *, wait_for_start: bool = True) -> None:
     session = _sessions.pop(session_id, None)
     if session is None:
+        # a falha de entrega já devolveu a vaga: só esquece o registro dela
+        _failed_sessions.pop(session_id, None)
         return
 
     # a sessão estava registrada => segurava uma vaga: devolve agora.
@@ -431,7 +456,7 @@ async def _kill_session(session_id: str, *, wait_for_start: bool = True) -> None
     delivery = session["delivery"]
     wait_for_delivery = delivery is not asyncio.current_task()
     removal = asyncio.create_task(_remove_session_container(session_id, session, wait_for_delivery))
-    # Um timeout de rodada ou o faxineiro podem seguir enquanto o Docker cria.
+    # Encerramento, timeout de rodada e faxineiro podem seguir enquanto o Docker cria.
     if wait_for_start or delivery.done():
         await asyncio.shield(removal)
 
