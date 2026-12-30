@@ -256,6 +256,8 @@ sys.stdout = open(os.devnull, "w")
 
 # Mantém os nomes do jogador separados dos nomes do protocolo.
 student = ModuleType("__main__")
+# O aluno usa estes módulos sem importar, como o duelo sempre permitiu.
+student.__dict__.update(json=json, sys=sys, os=os)
 sys.modules["__main__"] = student
 exec(compile({code!r}, "<stdin>", "exec"), student.__dict__)
 
