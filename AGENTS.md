@@ -5,6 +5,7 @@ Motor do Wanda: valida código Python de alunos, executa em containers Docker e 
 ## Regras invioláveis
 - Código de aluno só é executado via `wanda_python/runner/container_runner.py`, em container isolado. Fora dele, é proibido executar código de aluno, inclusive com `exec()` ou `eval()`. Análise estática com `ast.parse()` ou `compile()` é permitida.
 - Código de aluno nunca é gravado em disco nem em volume: entra no container pela entrada padrão.
+- No duelo, cada jogador roda no próprio container, que recebe só o código e os parâmetros dele. Nada do adversário entra ali.
 - As proteções do container (sem rede, somente leitura, sem privilégios, limites de memória, CPU, processos e tempo) nunca são afrouxadas para fazer algo funcionar.
 - A dica nunca entrega a função pronta; no máximo, mostra o trecho do passo atual.
 - Logs levam só identificadores (`session_id`, `game`, `function`, nome do container). Nunca registre nome, e-mail, código do aluno, a saída dele (stdout/stderr) nem mensagem de erro gerada pelo código dele.

@@ -88,19 +88,22 @@ def sessao_sintetica(funcao):
     sessao = resposta["corpo"]["sessionId"]
     if not isinstance(sessao, str) or not re.fullmatch(r"[0-9a-f]{32}", sessao):
         raise ValueError("A criação retornou um identificador de sessão inválido")
-    nome = f"wanda_session_{sessao}"
-    arquivo = f"{VOLUME}/{nome}.py"
+    prefixo = f"wanda_session_{sessao}"
+    nomes = (f"{prefixo}_1", f"{prefixo}_2")
+    arquivos = tuple(f"{VOLUME}/{nome}.py" for nome in (prefixo, *nomes))
     try:
-        esperar(lambda: container_existe(nome, todos=False), "Container da sessão não iniciou")
-        yield sessao, nome, arquivo
+        esperar(lambda: all(container_existe(nome, todos=False) for nome in nomes),
+                "Os containers da sessão não iniciaram")
+        yield sessao, nomes, arquivos
     finally:
         try:
             encerrar(sessao)
         finally:
             try:
-                remover_container_restante(nome)
+                for nome in nomes:
+                    remover_container_restante(nome)
             finally:
-                docker("exec", SERVICO, "rm", "-f", "--", arquivo)
+                docker("exec", SERVICO, "rm", "-f", "--", *arquivos)
 
 
 def rodada(sessao, parametros=PARAMETROS, escolha=None):
@@ -150,31 +153,33 @@ def verificar_sobras(cenario):
         "erro": api.codigo("jokenpo2", "erro_execucao"),
         "timeout": api.codigo("jokenpo2", "laco_infinito"),
     }
-    with sessao_sintetica(funcoes[cenario]) as (sessao, nome, arquivo):
-        resultado = {"script_antes": script_existe(arquivo)}
+    with sessao_sintetica(funcoes[cenario]) as (sessao, nomes, arquivos):
+        resultado = {"script_antes": any(map(script_existe, arquivos))}
         if cenario == "encerramento":
             resultado["resposta"] = encerrar(sessao)
         else:
             erro = {"erro": "EXECUTION_ERROR", "timeout": "TIMEOUT"}[cenario]
             resultado["resposta"] = api.executar_rodada(sessao, PARAMETROS, erro)
         limite = time.monotonic() + 5
-        while container_existe(nome) and time.monotonic() < limite:
+        while any(map(container_existe, nomes)) and time.monotonic() < limite:
             time.sleep(0.2)
-        resultado["container_depois"] = container_existe(nome)
-        resultado["script_depois"] = script_existe(arquivo)
+        resultado["container_depois"] = any(map(container_existe, nomes))
+        resultado["script_depois"] = any(map(script_existe, arquivos))
+        if resultado["container_depois"] or resultado["script_antes"] or resultado["script_depois"]:
+            raise ValueError("A sessão deixou arquivos ou containers")
         return resultado
 
 
 def verificar_reinicio():
-    with sessao_sintetica(FUNCAO) as (sessao, nome, arquivo):
+    with sessao_sintetica(FUNCAO) as (sessao, nomes, arquivos):
         outros = docker("ps", "--filter", "name=wanda_session_", "--format", "{{.Names}}")
-        if outros.splitlines() != [nome]:
+        if set(outros.splitlines()) != set(nomes):
             raise ValueError("Use uma instância local dedicada para a conferência de reinício")
-        antes = script_existe(arquivo)
+        antes = any(map(script_existe, arquivos))
         docker("restart", SERVICO)
         esperar(api_disponivel, "A API não voltou após o reinício")
         resposta = api.executar_rodada(sessao, PARAMETROS, "SESSION_NOT_FOUND")
-        return {"script_antes": antes, "script_depois": script_existe(arquivo), "resposta": resposta}
+        return {"script_antes": antes, "script_depois": any(map(script_existe, arquivos)), "resposta": resposta}
 
 
 def inspecionar_protecoes(nome):
@@ -202,8 +207,15 @@ def inspecionar_protecoes(nome):
 
 
 def inspecionar_duelo():
-    with sessao_sintetica(FUNCAO) as (_, nome, _):
-        return inspecionar_protecoes(nome)
+    marcador = "conferencia_codigo_pela_entrada"
+    with sessao_sintetica(FUNCAO + f"\n# {marcador}\n") as (_, nomes, _):
+        protecoes = [inspecionar_protecoes(nome) for nome in nomes]
+        if protecoes[0] != protecoes[1] or protecoes[0]["montagens"]:
+            raise ValueError("Os containers têm proteções diferentes ou montagens")
+        for nome in nomes:
+            if marcador in docker("inspect", "--format", "{{json .Args}}", nome):
+                raise ValueError("O código apareceu na linha de comando do container")
+        return protecoes[0]
 
 
 def containers_de_execucao():

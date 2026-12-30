@@ -178,14 +178,17 @@ def verificar_containers_de_sessao(etapa, espera=0):
 def aguardar_container_da_sessao(sessao):
     # A criação responde antes de o Docker concluir a partida do container.
     nome = f"wanda_session_{sessao}"
+    par = (f"{nome}_1", f"{nome}_2")
     limite = time.monotonic() + 30
     while True:
         ativos = subprocess.check_output(
             ["docker", "ps", "--filter", f"name={nome}", "--format", "{{.Names}}"],
             text=True,
         ).splitlines()
+        if all(jogador in ativos for jogador in par):
+            return par
         if nome in ativos:
-            return
+            return (nome,)
         if time.monotonic() >= limite:
             raise ValueError(f"O container {nome} não chegou a iniciar")
         time.sleep(0.25)

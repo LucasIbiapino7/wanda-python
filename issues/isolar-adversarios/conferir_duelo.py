@@ -25,7 +25,10 @@ ERRO_1 = ASSINATURA + f"    raise ValueError({DETALHE_1!r})\n"
 ERRO_2 = ASSINATURA + f"    raise ValueError({DETALHE_2!r})\n"
 LACO_DENTRO = ASSINATURA + "    while True:\n        pass\n"
 LACO_FORA = "while True:\n    pass\n" + NORMAL
+SEM_STRATEGY = "def escolher(card1):\n    return card1\n"
+LENTA = "from time import sleep\n" + ASSINATURA + "    sleep(3)\n    return card1\n"
 MAOS = (["pedra", "papel", "tesoura"], ["tesoura", "pedra", "papel"])
+MAOS_BITS = ([True, False, False, False, None], [False, True, False, False, None])
 VAGAS = 4
 ESPERA = 1
 
@@ -36,10 +39,37 @@ FALHAS = {
     "erro_dos_dois": (ERRO_1, ERRO_2, "EXECUTION_ERROR", DETALHE_1),
     "laco_dentro": (LACO_DENTRO, NORMAL, "TIMEOUT", None),
     "laco_fora": (LACO_FORA, NORMAL, "TIMEOUT", None),
+    "erro_antes_do_timeout": (ERRO_1, LACO_DENTRO, "EXECUTION_ERROR", DETALHE_1),
+    "timeout_antes_do_erro": (LACO_DENTRO, ERRO_2, "TIMEOUT", None),
+    "sem_strategy_1": (SEM_STRATEGY, NORMAL, "EXECUTION_ERROR", None),
+    "sem_strategy_2": (NORMAL, SEM_STRATEGY, "EXECUTION_ERROR", None),
 }
+
+
+def estrategia_auxiliar(assinatura, carta):
+    return (
+        f"CARTA = {carta!r}\n"
+        "def escolher():\n    return CARTA\n"
+        + assinatura
+        + "    return escolher()\n"
+    )
+
+
+ASSINATURA_BITS = "def strategy(bit8, bit16, bit32, firewall, opp_last):\n"
 SUCESSOS = {
-    "estado": (ESTADO, [("pedra", "tesoura"), ("papel", "tesoura"), ("papel", "tesoura")]),
-    "aviso": (AVISO, [("pedra", "tesoura")] * 3),
+    "estado": (ESTADO, NORMAL, MAOS, [("pedra", "tesoura"), ("papel", "tesoura"), ("papel", "tesoura")]),
+    "aviso": (AVISO, NORMAL, MAOS, [("pedra", "tesoura")] * 3),
+    "auxiliares_jokenpo": (
+        estrategia_auxiliar(ASSINATURA, "pedra"),
+        estrategia_auxiliar(ASSINATURA, "tesoura"),
+        MAOS, [("pedra", "tesoura")] * 2,
+    ),
+    "auxiliares_bits": (
+        estrategia_auxiliar(ASSINATURA_BITS, "BIT8"),
+        estrategia_auxiliar(ASSINATURA_BITS, "BIT16"),
+        MAOS_BITS, [("BIT8", "BIT16")] * 2,
+    ),
+    "duas_lentas": (LENTA, LENTA, MAOS, [("pedra", "tesoura")]),
 }
 
 
@@ -72,11 +102,11 @@ class API:
     def fechar(self, sessao):
         return self.requisicao("DELETE", f"/session/{sessao}")
 
-    def rodada(self, sessao, erro=None, escolhas=(None, None), detalhe=None):
+    def rodada(self, sessao, erro=None, escolhas=(None, None), detalhe=None, parametros=MAOS):
         resposta = self.requisicao("POST", "/session/execute", {
             "sessionId": sessao,
-            "player1Parameters": MAOS[0],
-            "player2Parameters": MAOS[1],
+            "player1Parameters": parametros[0],
+            "player2Parameters": parametros[1],
         })
         exigir(resposta["error"], erro)
         exigir((resposta["player1Choice"], resposta["player2Choice"]), escolhas)
@@ -88,23 +118,23 @@ class API:
 
 
 def conferir_rodadas(api, caso):
-    if caso in SUCESSOS:
-        codigo, rodadas = SUCESSOS[caso]
-        sessao = api.abrir(codigo, NORMAL)
-        try:
-            return [api.rodada(sessao, escolhas=escolhas) for escolhas in rodadas]
-        finally:
-            api.fechar(sessao)
+    with ExitStack() as limpeza:
+        if caso in SUCESSOS:
+            codigo1, codigo2, parametros, rodadas = SUCESSOS[caso]
+            sessao = api.abrir(codigo1, codigo2)
+            limpeza.callback(api.fechar, sessao)
+            return [
+                api.rodada(sessao, escolhas=escolhas, parametros=parametros)
+                for escolhas in rodadas
+            ]
 
-    codigo1, codigo2, erro, detalhe = FALHAS[caso]
-    sessao = api.abrir(codigo1, codigo2)
-    try:
+        codigo1, codigo2, erro, detalhe = FALHAS[caso]
+        sessao = api.abrir(codigo1, codigo2)
+        limpeza.callback(api.fechar, sessao)
         return {
             "falha": api.rodada(sessao, erro, detalhe=detalhe),
             "apos_falha": api.rodada(sessao, "SESSION_NOT_FOUND"),
         }
-    finally:
-        api.fechar(sessao)
 
 
 def criar_em_fila(api, executor, limpeza):
@@ -140,7 +170,16 @@ def conferir_vagas(api, motivo):
             restantes.append(sessao)
 
         quinta = criar_em_fila(api, executor, fila)
-        api.rodada(restantes[0], escolhas=("pedra", "tesoura"))
+        if erro:
+            api.rodada(restantes[0], escolhas=("pedra", "tesoura"))
+        else:
+            with ThreadPoolExecutor(max_workers=VAGAS) as rodadas:
+                primeiras = [
+                    rodadas.submit(api.rodada, sessao, escolhas=("pedra", "tesoura"))
+                    for sessao in (alvo, *restantes)
+                ]
+                for primeira in primeiras:
+                    primeira.result()
         exigir_espera(quinta)
         liberacao = api.rodada(alvo, erro, detalhe=detalhe) if erro else api.fechar(alvo)
         reposicao = api.rodada(quinta.result(), escolhas=("pedra", "tesoura"))
