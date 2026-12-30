@@ -2,7 +2,7 @@
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 import json
 from pathlib import Path
 import re
@@ -78,10 +78,10 @@ def script_existe(arquivo):
 
 
 @contextmanager
-def sessao_sintetica(funcao):
+def sessao_sintetica(funcao, adversario=FUNCAO):
     resposta = api.requisicao("POST", "/session", {
         "player1Function": funcao,
-        "player2Function": FUNCAO,
+        "player2Function": adversario,
     })
     if resposta["status"] != 200:
         raise ValueError(f"Criação da sessão retornou HTTP {resposta['status']}")
@@ -99,11 +99,10 @@ def sessao_sintetica(funcao):
         try:
             encerrar(sessao)
         finally:
-            try:
+            with ExitStack() as limpeza:
+                limpeza.callback(docker, "exec", SERVICO, "rm", "-f", "--", *arquivos)
                 for nome in nomes:
-                    remover_container_restante(nome)
-            finally:
-                docker("exec", SERVICO, "rm", "-f", "--", *arquivos)
+                    limpeza.callback(remover_container_restante, nome)
 
 
 def rodada(sessao, parametros=PARAMETROS, escolha=None):
@@ -207,14 +206,18 @@ def inspecionar_protecoes(nome):
 
 
 def inspecionar_duelo():
-    marcador = "conferencia_codigo_pela_entrada"
-    with sessao_sintetica(FUNCAO + f"\n# {marcador}\n") as (_, nomes, _):
+    marcadores = ("conferencia_codigo_jogador_1", "conferencia_codigo_jogador_2")
+    funcoes = [FUNCAO + f"\n# {marcador}\n" for marcador in marcadores]
+    with sessao_sintetica(*funcoes) as (_, nomes, _):
         protecoes = [inspecionar_protecoes(nome) for nome in nomes]
         if protecoes[0] != protecoes[1] or protecoes[0]["montagens"]:
             raise ValueError("Os containers têm proteções diferentes ou montagens")
         for nome in nomes:
-            if marcador in docker("inspect", "--format", "{{json .Args}}", nome):
+            argumentos = docker("inspect", "--format", "{{json .Args}}", nome)
+            if any(marcador in argumentos for marcador in marcadores):
                 raise ValueError("O código apareceu na linha de comando do container")
+            if docker("inspect", "--format", "{{.HostConfig.LogConfig.Type}}", nome) != "none":
+                raise ValueError("O Docker está armazenando a saída do jogador")
         return protecoes[0]
 
 

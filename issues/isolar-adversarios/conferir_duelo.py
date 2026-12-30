@@ -15,9 +15,9 @@ AVISO = ASSINATURA + (
     "        return 'pedra'\n"
     "    return card1\n"
 )
-ESTADO = "rodadas = []\n" + ASSINATURA + (
-    "    rodadas.append(card1)\n"
-    "    return card1 if len(rodadas) == 1 else card2\n"
+ESTADO = "choice = []\n" + ASSINATURA + (
+    "    choice.append(card1)\n"
+    "    return card1 if len(choice) == 1 else card2\n"
 )
 DETALHE_1 = "conferencia jogador 1"
 DETALHE_2 = "conferencia jogador 2"

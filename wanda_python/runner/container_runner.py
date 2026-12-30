@@ -39,6 +39,7 @@ _reaper_task: asyncio.Task | None = None
 @dataclass
 class _PlayerContainer:
     name: str
+    startup: asyncio.Task | None = None
     creation: asyncio.Task | None = None
     process: asyncio.subprocess.Process | None = None
 
@@ -245,6 +246,7 @@ def _build_session_script(code: str) -> str:
 import json
 import sys
 import os
+from types import ModuleType
 
 # preserva o stdout real — canal de comunicação com o Java
 _real_stdout = sys.stdout
@@ -252,7 +254,10 @@ _real_stdout = sys.stdout
 # redireciona sys.stdout para /dev/null — silencia prints do jogador
 sys.stdout = open(os.devnull, "w")
 
-{code}
+# Mantém os nomes do jogador separados dos nomes do protocolo.
+student = ModuleType("__main__")
+sys.modules["__main__"] = student
+exec(compile({code!r}, "<stdin>", "exec"), student.__dict__)
 
 # loop de partida: 1 linha de input = 1 round
 for line in sys.stdin:
@@ -261,7 +266,9 @@ for line in sys.stdin:
         continue
     try:
         params = json.loads(line)
-        choice = strategy(*params)
+        if "strategy" not in student.__dict__:
+            raise NameError("name 'strategy' is not defined")
+        choice = student.__dict__["strategy"](*params)
         _real_stdout.write(json.dumps({{"choice": choice}}) + "\\n")
         _real_stdout.flush()
     except Exception as e:
@@ -301,6 +308,7 @@ async def _create_session_container(container_name: str) -> None:
         creator = await asyncio.create_subprocess_exec(
             "docker", "create", "--rm", "--interactive", "--init",
             "--name", container_name,
+            "--log-driver", "none",
             "--network", "none",
             "--memory", "128m",
             "--cpus", "0.5",
@@ -347,10 +355,12 @@ async def _start_player(session_id: str, player: _PlayerContainer, script: str) 
 async def _start_session(
     session_id: str, players: tuple[_PlayerContainer, _PlayerContainer], scripts: tuple[str, str],
 ) -> bool:
+    if session_id not in _sessions:
+        return False
     try:
         async with asyncio.timeout(_SESSION_START_TIMEOUT), asyncio.TaskGroup() as delivery:
             for player, script in zip(players, scripts, strict=True):
-                delivery.create_task(_start_player(session_id, player, script))
+                player.startup = delivery.create_task(_start_player(session_id, player, script))
         return session_id in _sessions
     except Exception as e:
         logger.error(
@@ -430,9 +440,11 @@ async def _execute_session_round(
         raise
 
     # A ordem dos resultados resolve a precedência quando ambos falham.
-    for choice in choices:
+    for player, choice in zip(session["players"], choices, strict=True):
         if not isinstance(choice, BaseException):
-            continue
+            if player.process is not None and player.process.returncode is None:
+                continue
+            choice = ConnectionError("Container encerrou durante a rodada.")
         if isinstance(choice, TimeoutError):
             logger.error("Timeout no round. session_id=%s erro=TIMEOUT", session_id)
             await _kill_session(session_id, wait_for_start=False)
@@ -502,9 +514,13 @@ async def _kill_session(session_id: str, *, wait_for_start: bool = True) -> None
 
 
 async def _remove_session_containers(session_id: str, session: dict, wait_for_delivery: bool) -> None:
+    players = session["players"]
     if wait_for_delivery:
+        for player in players:
+            if player.startup is not None:
+                player.startup.cancel()
         await session["delivery"]
-    await asyncio.gather(*(_remove_player_container(session_id, player) for player in session["players"]))
+    await asyncio.gather(*(_remove_player_container(session_id, player) for player in players))
 
 
 async def _remove_player_container(session_id: str, player: _PlayerContainer) -> None:
