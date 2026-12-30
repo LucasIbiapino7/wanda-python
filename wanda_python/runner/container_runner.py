@@ -8,8 +8,18 @@ import time
 
 logger = logging.getLogger(__name__)
 
-RUNNER_TMP_DIR = "/tmp/wanda_runner"
-RUNNER_VOLUME_NAME = "wanda_runner_tmp"
+_SESSION_LOADER = """\
+import json
+import sys
+
+def _load_script():
+    script = json.loads(sys.stdin.readline())
+    print("ready", flush=True)
+    return compile(script, "<stdin>", "exec")
+
+exec(_load_script())
+"""
+_SESSION_START_TIMEOUT = 5
 
 _sessions: dict[str, dict] = {}
 
@@ -259,21 +269,27 @@ async def create_session(code_p1: str, code_p2: str) -> str:
         container_name = f"wanda_session_{session_id}"
         script = _build_session_script(code_p1, code_p2)
 
-        # escreve o script no volume compartilhado
-        os.makedirs(RUNNER_TMP_DIR, exist_ok=True)
-        filename = f"wanda_session_{session_id}.py"
-        tmp_path = os.path.join(RUNNER_TMP_DIR, filename)
-        with open(tmp_path, "w", encoding="utf-8") as f:
-            f.write(script)
-
         logger.info("Criando sessao. session_id=%s", session_id)
 
-        # sobe o container em modo interativo (stdin/stdout abertos)
-        # --name garante que temos um handle pra matar o container via docker kill
-        # stderr=STDOUT evita deadlock de buffer no stderr
-        # -u desativa o buffering do stdout dentro do container
-        process = await asyncio.create_subprocess_exec(
-            "docker", "run", "--rm", "--interactive", "--init",
+        session = {
+            "container_name": container_name,
+            "created_at": time.monotonic(),
+            "process": None,
+        }
+        session["delivery"] = asyncio.create_task(_start_session(session_id, session, script))
+        _sessions[session_id] = session
+        return session_id
+    except Exception:
+        _session_limit.release()
+        raise
+
+
+async def _start_session(session_id: str, session: dict, script: str) -> bool:
+    container_name = session["container_name"]
+    try:
+        # A criação termina antes da remoção. Anexar nunca recria o container.
+        creator = await asyncio.create_subprocess_exec(
+            "docker", "create", "--rm", "--interactive", "--init",
             "--name", container_name,
             "--network", "none",
             "--memory", "128m",
@@ -283,34 +299,39 @@ async def create_session(code_p1: str, code_p2: str) -> str:
             "--security-opt", "no-new-privileges",
             "--pids-limit", "64",
             "--read-only",
-            "-v", f"{RUNNER_VOLUME_NAME}:/scripts:ro",
             "python:3.11-alpine",
-            "python", "-u", f"/scripts/{filename}",
-            stdin=asyncio.subprocess.PIPE,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.STDOUT,  # mescla stderr no stdout — evita deadlock
+            "python", "-u", "-c", _SESSION_LOADER,
+            stdout=asyncio.subprocess.DEVNULL,
+            stderr=asyncio.subprocess.DEVNULL,
         )
-
-        # guarda processo, nome do container e instante de criação (usado pelo faxineiro)
-        _sessions[session_id] = {
-            "process": process,
-            "container_name": container_name,
-            "created_at": time.monotonic(),
-        }
-        logger.info("Sessao criada. session_id=%s pid=%s", session_id, process.pid)
-
-        return session_id
+        if await creator.wait() != 0:
+            raise RuntimeError("Falha ao criar o container.")
+        if session_id not in _sessions:
+            return False
+        async with asyncio.timeout(_SESSION_START_TIMEOUT):
+            process = await asyncio.create_subprocess_exec(
+                "docker", "start", "--attach", "--interactive", container_name,
+                stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.STDOUT,
+            )
+            session["process"] = process
+            process.stdin.write((json.dumps(script) + "\n").encode("utf-8"))
+            await process.stdin.drain()
+            # Só o carregador confirma o recebimento da linha completa.
+            if await process.stdout.readline() == b"ready\n":
+                return True
     except Exception:
-        # falhou antes de registrar a sessão: devolve a vaga pra não vazar
-        _session_limit.release()
-        raise
+        pass
+
+    logger.error("Falha ao entregar script. session_id=%s erro=EXECUTION_ERROR", session_id)
+    await _kill_session(session_id)
+    return False
 
 
 async def execute_round(session_id: str, params_p1: list, params_p2: list, timeout: int = 5) -> dict:
     session = _sessions.get(session_id)
-    process = session["process"] if session else None
-
-    if process is None:
+    if session is None:
         logger.error("Sessao nao encontrada. session_id=%s erro=SESSION_NOT_FOUND", session_id)
         return {
             "ok": False,
@@ -324,11 +345,14 @@ async def execute_round(session_id: str, params_p1: list, params_p2: list, timeo
     payload = json.dumps({"p1": params_p1, "p2": params_p2}) + "\n"
 
     try:
-        # escreve no stdin e aguarda 1 linha no stdout com timeout por round
-        process.stdin.write(payload.encode())
-        await process.stdin.drain()
-
-        raw = await asyncio.wait_for(process.stdout.readline(), timeout=timeout)
+        async with asyncio.timeout(timeout):
+            # A entrega continua em segundo plano se a chamada HTTP for cancelada.
+            if not await asyncio.shield(session["delivery"]) or session_id not in _sessions:
+                raise ConnectionError("Falha ao entregar o código ao container.")
+            process = session["process"]
+            process.stdin.write(payload.encode("utf-8"))
+            await process.stdin.drain()
+            raw = await process.stdout.readline()
         response = json.loads(raw.decode().strip())
 
         # o script pode retornar {"error": "..."} em caso de exceção interna
@@ -401,24 +425,32 @@ async def _kill_session(session_id: str) -> None:
         return
 
     # a sessão estava registrada => segurava uma vaga: devolve agora.
-    # feito antes do kill pra garantir a liberação mesmo se o docker kill falhar.
+    # A liberação independe do resultado da remoção no Docker.
     _session_limit.release()
+
+    delivery = session["delivery"]
+    if delivery is not asyncio.current_task():
+        await asyncio.shield(delivery)
 
     process = session["process"]
     container_name = session["container_name"]
+    if process is not None:
+        process.stdin.close()
 
     try:
-        # docker kill fala direto com o daemon — garante que o container morre
-        killer = await asyncio.create_subprocess_exec(
-            "docker", "kill", container_name,
+        # Também remove um container criado que ainda não foi iniciado.
+        remover = await asyncio.create_subprocess_exec(
+            "docker", "rm", "--force", container_name,
             stdout=asyncio.subprocess.DEVNULL,
             stderr=asyncio.subprocess.DEVNULL,
         )
-        await killer.wait()
-        process.kill()
-        await process.wait()
+        await remover.wait()
     except Exception as e:
-        logger.warning(
-            "Erro ao matar processo da sessao. session_id=%s excecao=%s",
-            session_id, type(e).__name__
-        )
+        logger.warning("Erro ao remover container. session_id=%s excecao=%s", session_id, type(e).__name__)
+    finally:
+        if process is not None:
+            try:
+                process.kill()
+            except ProcessLookupError:
+                pass
+            await process.wait()
