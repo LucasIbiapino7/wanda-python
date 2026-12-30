@@ -16,8 +16,8 @@ REGISTRY: Dict[str, GameSpec] = {
         rulesVersion="20/10/2025",
         functions=["jokenpo1", "jokenpo2"],
         signature={
-            "jokenpo1": ["colocar aqui a assinatura"],
-            "jokenpo2": ["colocar aqui a assinatura"]
+            "jokenpo1": ["card1", "card2", "card3"],
+            "jokenpo2": ["card1", "card2", "opponentCard1", "opponentCard2"]
         },
         valid_returns={
             "jokenpo1": ["pedra", "papel", "tesoura"],

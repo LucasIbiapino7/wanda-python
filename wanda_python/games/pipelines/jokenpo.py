@@ -4,7 +4,7 @@ from typing import Optional, Dict, Any
 from ...validators.signature_validator import SignatureValidator
 from ...validators.semantics_validator import SemanticsValidator
 from ...validators.execution_validator import ExecutionValidator
-from ...runner.container_runner import run_submit, run_tests
+from ...runner.container_runner import first_test_error, run_submit, run_tests
 
 from ..registry import GameSpec
 
@@ -158,7 +158,7 @@ class JokenpoPipeline:
             }
 
         # verifica se algum caso teve erro de execução
-        first_error = next((r for r in result["results"] if not r["valid"]), None)
+        first_error = first_test_error(result["results"])
         if first_error:
             error_dict = self._execution.error_execution(
                 code=code, erro=first_error.get("error", "Erro de execução"),

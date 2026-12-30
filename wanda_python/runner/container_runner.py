@@ -30,12 +30,11 @@ _sessions: dict[str, dict] = {}
 # recebe EXECUTION_ERROR em vez de SESSION_NOT_FOUND. Guarda o instante da falha.
 _failed_sessions: dict[str, float] = {}
 _DELIVERY_ERROR_DETAIL = "Falha ao entregar o código ao container."
-_KNOWN_CHOICES = {
-    choice
-    for game in REGISTRY.values()
-    for choices in game.valid_returns.values()
-    for choice in choices
-}
+_CHOICES_BY_ARITY: dict[int, set[str]] = {}
+for game in REGISTRY.values():
+    for function, parameters in game.signature.items():
+        _CHOICES_BY_ARITY.setdefault(len(parameters), set()).update(game.valid_returns[function])
+_KNOWN_CHOICES = set().union(*_CHOICES_BY_ARITY.values())
 
 _MAX_SESSIONS = int(os.environ.get("WANDA_MAX_SESSIONS", "4"))
 _MAX_SESSION_AGE = int(os.environ.get("WANDA_MAX_SESSION_AGE", "300"))
@@ -54,6 +53,10 @@ class _PlayerContainer:
 
 
 class _StudentExecutionError(RuntimeError):
+    pass
+
+
+class UnreadableTestResult(RuntimeError):
     pass
 
 
@@ -114,7 +117,11 @@ def _execute_in_container(script: str, timeout: int = 5) -> dict:
             timeout=timeout  # mata se demorar mais que timeout segundos
         )
 
-        if result.returncode == 125:
+        daemon_start_error = (
+            result.returncode in {126, 127}
+            and result.stderr.startswith("docker: Error response from daemon:")
+        )
+        if result.returncode == 125 or daemon_start_error:
             logger.error("Falha ao iniciar container. container=%s error_type=EXECUTION_ERROR", container_name)
         elif result.returncode != 0:
             logger.info("Codigo falhou no container. container=%s error_type=EXECUTION_ERROR", container_name)
@@ -163,16 +170,41 @@ def _execute_in_container(script: str, timeout: int = 5) -> dict:
         logger.debug("Container finalizado. container=%s", container_name)
 
 def _build_submit_script(code: str, test_cases: list, valid_returns: list[str] | None, marker: str) -> str:
+    diagnostics = f"_wanda_{marker}"
+    record = f"{diagnostics}_record"
+    report = f"{diagnostics}_report"
     return f"""\
 import sys
-from builtins import str as _wanda_str, type as _wanda_type
-_wanda_stderr = sys.stderr
+
+def {diagnostics}():
+    from builtins import Exception, any, issubclass, str, type
+    stderr = sys.stderr
+    valid_returns = {valid_returns!r}
+    invalid_return = False
+
+    def record(result):
+        nonlocal invalid_return
+        if valid_returns is not None and (
+            not issubclass(type(result), str)
+            or not any(str.__eq__(result, card) is True for card in valid_returns)
+        ):
+            invalid_return = True
+
+    def report():
+        if invalid_return:
+            try:
+                stderr.write("\\n" + {marker!r} + "\\n")
+            except Exception:
+                pass  # O aviso não invalida o envio.
+
+    return record, report
+
+{record}, {report} = {diagnostics}()
+del {diagnostics}
 
 {code}
 
 test_cases = {test_cases}
-_wanda_valid_returns = {valid_returns!r}
-_wanda_invalid_return = False
 
 for i, args in enumerate(test_cases):
     try:
@@ -180,15 +212,9 @@ for i, args in enumerate(test_cases):
     except Exception as e:
         print(f"Erro no caso {{i}}: {{e}}", file=sys.stderr)
         sys.exit(1)
-    if _wanda_valid_returns is not None:
-        _wanda_invalid_return |= _wanda_type(result) is not _wanda_str or result not in _wanda_valid_returns
+    {record}(result)
 
-if _wanda_invalid_return:
-    try:
-        _wanda_stderr.write("\\n" + {marker!r} + "\\n")
-    except Exception:
-        pass  # O aviso não invalida o envio.
-
+{report}()
 sys.exit(0)
 """
 
@@ -260,15 +286,24 @@ def run_tests(code, test_cases, valid_returns, timeout=5):
         result["results"] = []
     else:
         results = result["results"]
-        if isinstance(results, list) and all(
-            isinstance(entry, dict) and "valid" in entry for entry in results
+        if not isinstance(results, list) or any(
+            not isinstance(entry, dict) or "valid" not in entry for entry in results
         ):
-            if any(not entry["valid"] for entry in results):
-                logger.info("Codigo falhou no teste. error_type=EXECUTION_ERROR")
-            elif any(not entry.get("gameValid") for entry in results):
-                logger.info("Codigo retornou valor invalido no teste. error_type=EXECUTION_ERROR")
+            logger.warning("Resultado ilegivel do container de teste. error_type=UnreadableTestResult")
+        elif any(not entry["valid"] for entry in results):
+            logger.info("Codigo falhou no teste. error_type=EXECUTION_ERROR")
+        elif any(not entry.get("gameValid") for entry in results):
+            logger.info("Codigo retornou valor invalido no teste. error_type=EXECUTION_ERROR")
 
     return result
+
+
+def first_test_error(results) -> dict | None:
+    try:
+        return next((entry for entry in results if not entry["valid"]), None)
+    except (TypeError, KeyError):
+        # O runner já registrou o resultado fora do formato esperado.
+        raise UnreadableTestResult from None
 
 
 
@@ -423,10 +458,10 @@ async def _play_player(player: _PlayerContainer, params: list):
         raise ConnectionError(_DELIVERY_ERROR_DETAIL)
     process.stdin.write((json.dumps(params) + "\n").encode("utf-8"))
     await process.stdin.drain()
-    raw = await process.stdout.readline()
-    if not raw:
-        raise ConnectionError("Container encerrou sem responder à rodada.")
     try:
+        raw = await process.stdout.readline()
+        if not raw:
+            raise ConnectionError("Container encerrou sem responder à rodada.")
         response = json.loads(raw)
         if "error" in response:
             raise _StudentExecutionError(response["error"])
@@ -502,13 +537,16 @@ async def _execute_session_round(
             logger.info("Codigo falhou na rodada. session_id=%s container=%s error_type=EXECUTION_ERROR",
                         session_id, player.name)
         else:
-            logger.error("Falha ao executar rodada. session_id=%s container=%s error_type=EXECUTION_ERROR",
-                         session_id, player.name)
+            logger.error("Falha ao executar rodada. session_id=%s container=%s error_type=%s",
+                         session_id, player.name, type(choice).__name__)
         await _kill_session(session_id)
         return _round_error("EXECUTION_ERROR", str(choice))
 
-    # A sessão não recebe o jogo. O Java decide se a carta é válida para a rodada.
-    if any(not isinstance(choice, str) or choice not in _KNOWN_CHOICES for choice in choices):
+    # As funções dos jogos usam quantidades diferentes de parâmetros.
+    if any(
+        not isinstance(choice, str) or choice not in _CHOICES_BY_ARITY.get(len(values), _KNOWN_CHOICES)
+        for choice, values in zip(choices, params, strict=True)
+    ):
         logger.info("Codigo retornou valor invalido na rodada. session_id=%s error_type=EXECUTION_ERROR",
                     session_id)
     logger.debug("Rodada executada. session_id=%s", session_id)

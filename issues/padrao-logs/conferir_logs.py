@@ -336,7 +336,7 @@ class Conferencia:
             })
 
     def exercitar_retorno_envio(self):
-        codigo = "def strategy(bit8, bit16, bit32, firewall, opp_last):\n    return None\n"
+        codigo = "_wanda_type = 0\ndef strategy(bit8, bit16, bit32, firewall, opp_last):\n    return None\n"
         desde = instante()
         trace_id = uuid4().hex
         resposta = self.pedir("POST", "/validate", 200, pedido_validacao(codigo), trace_id=trace_id)
@@ -344,6 +344,29 @@ class Conferencia:
             raise RuntimeError("O envio com retorno invalido deve continuar sendo aceito")
         linhas = [linha for linha in self.linhas(desde) if linha.dados.get("trace_id") == trace_id]
         return conferir_falha(linhas, "INFO", {"error_type": "EXECUTION_ERROR"})
+
+    def exercitar_resultado_ilegivel(self):
+        codigo = (
+            "def strategy(bit8, bit16, bit32, firewall, opp_last):\n"
+            "    print('null')\n"
+            "    raise SystemExit(0)\n"
+        )
+        desde = instante()
+        trace_id = uuid4().hex
+        resposta = self.pedir("POST", "/run", 500, pedido_validacao(codigo), trace_id=trace_id)
+        if resposta != "Internal Server Error":
+            raise RuntimeError("O resultado ilegível alterou o corpo da resposta HTTP 500")
+        linhas = [linha for linha in self.linhas(desde) if linha.dados.get("trace_id") == trace_id]
+        return conferir_falha(linhas, "WARN", {"error_type": "UnreadableTestResult"})
+
+    def exercitar_retorno_invalido(self, retorno, erro=None, escolha="BIT8"):
+        codigo = ASSINATURA + f"    return {retorno}\n"
+        with self.sessao(codigo) as sessao:
+            desde = instante()
+            self.rodada(sessao, erro=erro, escolha=escolha)
+            return conferir_falha(self.linhas(desde, sessao), "INFO", {
+                "session_id": sessao, "error_type": "EXECUTION_ERROR",
+            })
 
     def pedido_recusado(self, rota, status, conferir_linhas=True):
         dados = pedido_validacao(f"# {self.marcadores['codigo']}\n" + NORMAL, self.marcadores["funcao"])
@@ -464,6 +487,11 @@ def main():
             "volume de rodadas": conferencia.volume_rodadas,
             "marcadores em duelo": conferencia.exercitar_retorno_duelo,
             "retorno invalido no envio": conferencia.exercitar_retorno_envio,
+            "resultado ilegivel do teste": conferencia.exercitar_resultado_ilegivel,
+            "carta de outro jogo": partial(conferencia.exercitar_retorno_invalido, "'BIT8'"),
+            "resposta maior que o canal da rodada": partial(
+                conferencia.exercitar_retorno_invalido, "'x' * 70000", "EXECUTION_ERROR",
+            ),
             **{f"marcadores em {rota}": partial(conferencia.exercitar_validacao, rota)
                for rota in ("/feedback", "/run", "/validate")},
         })

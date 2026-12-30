@@ -1,4 +1,6 @@
 from fastapi import APIRouter, Depends
+from fastapi.responses import PlainTextResponse
+from wanda_python.runner.container_runner import UnreadableTestResult
 from wanda_python.services.validate_service import ValidateService
 from wanda_python.schema.validate_dto import ValidateRequest, ValidateResponse
 
@@ -20,5 +22,7 @@ async def validate(data: ValidateRequest, service: ValidateService = Depends(get
 
 @router.post("/run", response_model=ValidateResponse)
 async def validate(data: ValidateRequest, service: ValidateService = Depends(get_validate_service)):
-    # Chama o método do serviço
-    return await service.run(data)
+    try:
+        return await service.run(data)
+    except UnreadableTestResult:
+        return PlainTextResponse("Internal Server Error", status_code=500)
