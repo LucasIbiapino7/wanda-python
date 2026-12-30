@@ -134,7 +134,7 @@ class JokenpoPipeline:
             ]
         }
 
-        valid_returns = ["pedra", "papel", "tesoura"]
+        valid_returns = self.spec.valid_returns[function_name]
         test_cases = test_cases_by_function.get(function_name, [])
 
         result = run_tests(code=code, test_cases=test_cases, valid_returns=valid_returns)
@@ -257,7 +257,7 @@ class JokenpoPipeline:
         }
 
         test_cases = test_cases_by_function.get(function_name, [])
-        result = run_submit(code=code, test_cases=test_cases)
+        result = run_submit(code=code, test_cases=test_cases, valid_returns=self.spec.valid_returns[function_name])
 
         # timeout — mensagem fixa
         if result["timed_out"]:

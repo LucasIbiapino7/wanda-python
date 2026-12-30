@@ -92,7 +92,7 @@ class BitsPipeline:
             [0, 0, 0, 1, None],
             [0, 1, 0, 0, "BIT32"],
         ]
-        valid_returns = ["BIT8", "BIT16", "BIT32", "FIREWALL"]
+        valid_returns = self.spec.valid_returns["strategy"]
 
         result = run_tests(code=code, test_cases=test_cases, valid_returns=valid_returns)
 
@@ -172,7 +172,7 @@ class BitsPipeline:
             [0, 1, 0, 0, "BIT32"],
         ]
 
-        result = run_submit(code=code, test_cases=test_cases)
+        result = run_submit(code=code, test_cases=test_cases, valid_returns=self.spec.valid_returns["strategy"])
 
         # timeout — mensagem fixa, sem OpenAI
         if result["timed_out"]:

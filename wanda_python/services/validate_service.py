@@ -2,6 +2,7 @@ from wanda_python.schema.validate_dto import ValidateRequest, ValidateResponse
 from dotenv import load_dotenv
 from wanda_python.validators.syntax_validator import SyntaxValidator
 from wanda_python.validators.malicious_checker import MaliciousChecker
+from ..games.registry import REGISTRY
 from ..games.router import resolve_pipeline
 import asyncio
 import ast
@@ -9,6 +10,23 @@ import logging
 import os
 
 logger = logging.getLogger(__name__)
+
+
+def _log_context(data: ValidateRequest) -> str:
+    spec = REGISTRY.get(data.gameName)
+    if spec is None:
+        return ""
+    if data.functionName in spec.functions:
+        return " game=%s function=%s" % (spec.name, data.functionName)
+    return " game=%s" % spec.name
+
+
+def _complete(
+    operation: str, context: str, response: ValidateResponse, *, error_type: str = "",
+) -> ValidateResponse:
+    failure = " error_type=%s" % error_type if error_type else ""
+    logger.info("%s concluido.%s valid=%s%s", operation, context, response.valid, failure)
+    return response
 
 
 class ValidateService:
@@ -20,21 +38,23 @@ class ValidateService:
         self.malicious_checker = MaliciousChecker()
 
     async def validate(self, data: ValidateRequest) -> ValidateResponse:
-        logger.info('Validacao iniciada. game=%s function=%s', data.gameName, data.functionName)
+        operation = "Envio"
+        context = _log_context(data)
+        logger.debug("Enviando codigo.%s", context)
         code = data.code  # Pega a função
         # 1 Validação: Sintaxe e indentação
         response_validate = await asyncio.to_thread(self.syntax_validator.validate, code, data.assistantStyle, self.openai_api_key)
         if response_validate:
-            logger.info('Validacao reprovada na sintaxe. game=%s function=%s', data.gameName, data.functionName)
             thought = response_validate["pensamento"]
             answer = response_validate["resposta"]
-            return ValidateResponse.create(valid=False, answer=answer, thought=thought)
+            return _complete(operation, context, ValidateResponse.create(False, answer, thought),
+                             error_type="SyntaxError")
         tree = ast.parse(code)  # Vai ser usada nas próximas duas validações (árvore do código)
         # 2 Validação: Verificando comandos maliciosos
         malicious_errors = self.malicious_checker.validate(tree)
         if malicious_errors:
-            logger.warning('Codigo malicioso detectado. game=%s function=%s', data.gameName, data.functionName)
-            return ValidateResponse.create(valid=False, answer=malicious_errors, thought="")
+            return _complete(operation, context, ValidateResponse.create(False, malicious_errors, ""),
+                             error_type="MALICIOUS_CODE")
         # 3 Validação: Assinatura e execução de testes via pipeline
         _, pipeline = resolve_pipeline(data.gameName, data.functionName)
         result = await asyncio.to_thread(
@@ -45,41 +65,31 @@ class ValidateService:
             openai_api_key=self.openai_api_key
         )
         
-        execution_errors = None
         if not result.get("valid", False):
-            execution_errors = {
-                "pensamento": str(result.get("thought", "")),
-                "resposta": str(result.get("answer", ""))
-            }
+            response = ValidateResponse.create(False, str(result.get("answer", "")), str(result.get("thought", "")))
+        else:
+            response = ValidateResponse.create(True, "aceita", "")
+        return _complete(operation, context, response)
 
-        # 4 Validação: erro de execução
-        if execution_errors:
-            logger.info('Validacao reprovada na pipeline. game=%s function=%s', data.gameName, data.functionName)
-            thought = execution_errors["pensamento"]
-            answer = execution_errors["resposta"]
-            return ValidateResponse.create(valid=False, answer=answer, thought=thought)
-
-        # Passou em todas as validações
-        logger.info('Validacao aprovada. game=%s function=%s', data.gameName, data.functionName)
-        return ValidateResponse.create(valid=True, answer="aceita", thought="")
-    # service -> Feedback
     async def feedback(self, data: ValidateRequest) -> ValidateResponse:
-        logger.info('Feedback iniciado. game=%s function=%s style=%s', data.gameName, data.functionName, data.assistantStyle)
+        operation = "Pedido de dica"
+        context = _log_context(data)
+        logger.debug("Preparando dica.%s", context)
         code = data.code # Pega a função
         # 1 Validação: Sintaxe e indentação
         response_validate = await asyncio.to_thread(self.syntax_validator.validate, code, data.assistantStyle, self.openai_api_key)
         if response_validate:
-            logger.info('Feedback: reprovado na sintaxe. game=%s function=%s', data.gameName, data.functionName)
             thought = response_validate["pensamento"]
             answer = response_validate["resposta"]
-            return ValidateResponse.create(valid=False, answer=answer, thought=thought)
+            return _complete(operation, context, ValidateResponse.create(False, answer, thought),
+                             error_type="SyntaxError")
         
         tree = ast.parse(code)
         # 2 Validação: Verificando comandos maliciosos
         malicious_errors = self.malicious_checker.validate(tree)
         if malicious_errors:
-            logger.warning('Codigo malicioso detectado. game=%s function=%s', data.gameName, data.functionName)
-            return ValidateResponse.create(valid=False, answer=malicious_errors, thought="")
+            return _complete(operation, context, ValidateResponse.create(False, malicious_errors, ""),
+                             error_type="MALICIOUS_CODE")
 
         # 3 Validação: Assinatura e semântica via pipeline
         _, pipeline = resolve_pipeline(data.gameName, data.functionName)
@@ -92,37 +102,39 @@ class ValidateService:
         )
         # result: {"valid": bool, "answer": str, "thought": str}
 
-        logger.info('Feedback concluido. game=%s function=%s valid=%s', data.gameName, data.functionName, out.get('valid'))
-        return ValidateResponse.create(valid=bool(out.get("valid", False)), answer=str(out.get("answer", "")),
+        response = ValidateResponse.create(valid=bool(out.get("valid", False)), answer=str(out.get("answer", "")),
             thought=str(out.get("thought", ""))
         )
-    
-    # Run 
+        return _complete(operation, context, response)
+
     async def run(self, data: ValidateRequest) -> ValidateResponse:
-        logger.info('Run iniciado. game=%s function=%s', data.gameName, data.functionName)
+        operation = "Teste"
+        context = _log_context(data)
+        logger.debug("Iniciando teste.%s", context)
         code = data.code
 
         # 1) Sintaxe
         response_validate = await asyncio.to_thread(self.syntax_validator.validate, code, data.assistantStyle, self.openai_api_key)
         if response_validate:
-            logger.warning('Run: erro de sintaxe no parse AST. game=%s function=%s', data.gameName, data.functionName)
-            return ValidateResponse.create(
+            response = ValidateResponse.create(
                 valid=False,
                 answer=response_validate.get("resposta", ""),
                 thought=response_validate.get("pensamento", "")
             )
+            return _complete(operation, context, response, error_type="SyntaxError")
 
         # 2) AST para malicioso
         try:
             tree = ast.parse(code)
         except SyntaxError:
-            return ValidateResponse.create(False, "Erro de sintaxe ao analisar o código.", "")
+            response = ValidateResponse.create(False, "Erro de sintaxe ao analisar o código.", "")
+            return _complete(operation, context, response, error_type="SyntaxError")
 
         # 3) Malicioso
         malicious_errors = self.malicious_checker.validate(tree)
         if malicious_errors:
-            logger.warning('Codigo malicioso detectado. game=%s function=%s', data.gameName, data.functionName)
-            return ValidateResponse.create(False, malicious_errors, "")
+            return _complete(operation, context, ValidateResponse.create(False, malicious_errors, ""),
+                             error_type="MALICIOUS_CODE")
 
         # 4) Pipeline -> RUN
         _, pipeline = resolve_pipeline(data.gameName, data.functionName)
@@ -134,9 +146,9 @@ class ValidateService:
             openai_api_key=self.openai_api_key
         )
 
-        logger.info('Run concluido. game=%s function=%s valid=%s', data.gameName, data.functionName, out.get('valid'))
-        return ValidateResponse.create(
+        response = ValidateResponse.create(
             valid=bool(out.get("valid", False)),
             answer=str(out.get("answer", "")),
             thought=str(out.get("thought", ""))
         )
+        return _complete(operation, context, response)

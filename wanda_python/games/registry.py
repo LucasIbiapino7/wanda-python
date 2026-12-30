@@ -20,8 +20,8 @@ REGISTRY: Dict[str, GameSpec] = {
             "jokenpo2": ["colocar aqui a assinatura"]
         },
         valid_returns={
-            "jokenpo1": ["colocar aqui os retornos"],
-            "jokenpo2": ["colocar aqui os retornos"]
+            "jokenpo1": ["pedra", "papel", "tesoura"],
+            "jokenpo2": ["pedra", "papel", "tesoura"]
         },
         prompts_key="jokenpo"
     ),

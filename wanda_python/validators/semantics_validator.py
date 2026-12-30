@@ -49,9 +49,9 @@ def ask_openai(prompt: str, api_key: str) -> dict:
 
         # ValueError: JSON cortado ou invalido. TypeError: resposta sem conteudo.
         except (OpenAIError, ValueError, TypeError) as e:
-            span.record_exception(e)
+            span.add_event("exception", {"exception.type": type(e).__name__})
             span.set_status(trace.StatusCode.ERROR)
-            logger.error("Erro na chamada OpenAI. excecao=%s", type(e).__name__)
+            logger.error("Erro na chamada OpenAI. error_type=%s", type(e).__name__)
             return {"pensamento": "", "resposta": ""}
 
 

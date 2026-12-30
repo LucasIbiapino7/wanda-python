@@ -4,9 +4,11 @@ import os
 import json
 import asyncio
 import logging
+import re
 import time
 from dataclasses import dataclass
 from contextvars import Context
+from wanda_python.games.registry import REGISTRY
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +30,12 @@ _sessions: dict[str, dict] = {}
 # recebe EXECUTION_ERROR em vez de SESSION_NOT_FOUND. Guarda o instante da falha.
 _failed_sessions: dict[str, float] = {}
 _DELIVERY_ERROR_DETAIL = "Falha ao entregar o código ao container."
+_KNOWN_CHOICES = {
+    choice
+    for game in REGISTRY.values()
+    for choices in game.valid_returns.values()
+    for choice in choices
+}
 
 _MAX_SESSIONS = int(os.environ.get("WANDA_MAX_SESSIONS", "4"))
 _MAX_SESSION_AGE = int(os.environ.get("WANDA_MAX_SESSION_AGE", "300"))
@@ -44,6 +52,11 @@ class _PlayerContainer:
     creation: asyncio.Task | None = None
     process: asyncio.subprocess.Process | None = None
 
+
+class _StudentExecutionError(RuntimeError):
+    pass
+
+
 def _ensure_reaper_started() -> None:
     """Liga o faxineiro de sessões na primeira vez que for necessário (idempotente)."""
     global _reaper_task
@@ -53,7 +66,7 @@ def _ensure_reaper_started() -> None:
 
 async def _reaper_loop() -> None:
     """A cada 30s, mata sessões mais velhas que _MAX_SESSION_AGE (libera a vaga delas)."""
-    logger.info("Faxineiro de sessoes iniciado. limite=%s idade_max=%ss",
+    logger.debug("Faxineiro de sessoes iniciado. limit=%s max_age_seconds=%s",
                 _MAX_SESSIONS, _MAX_SESSION_AGE)
     while True:
         await asyncio.sleep(30)
@@ -70,18 +83,19 @@ async def _reaper_loop() -> None:
                 if agora - falhou_em > _MAX_SESSION_AGE:
                     _failed_sessions.pop(sid, None)
         except Exception as e:
-            logger.warning("Erro no faxineiro de sessoes. excecao=%s", type(e).__name__)
+            logger.warning("Erro no faxineiro de sessoes. error_type=%s", type(e).__name__)
 
 def _execute_in_container(script: str, timeout: int = 5) -> dict:
     container_name = f"wanda_runner_{uuid.uuid4().hex}"
 
-    logger.info("Iniciando container. nome=%s", container_name)
+    logger.debug("Iniciando container. container=%s", container_name)
 
     try:
         result = subprocess.run(
             [
                 "docker", "run", "--rm",  # remove o container ao terminar
                 "--interactive",  # mantém stdin aberto para receber o script
+                "--log-driver", "none",  # stdout/stderr só pelo canal anexado
                 "--network", "none",  # sem acesso à internet
                 "--name", container_name,  # nome
                 "--memory", "128m",  # limite de memória
@@ -100,10 +114,10 @@ def _execute_in_container(script: str, timeout: int = 5) -> dict:
             timeout=timeout  # mata se demorar mais que timeout segundos
         )
 
-        logger.info(
-            "Container finalizado. nome=%s returncode=%s",
-            container_name, result.returncode
-        )
+        if result.returncode == 125:
+            logger.error("Falha ao iniciar container. container=%s error_type=EXECUTION_ERROR", container_name)
+        elif result.returncode != 0:
+            logger.info("Codigo falhou no container. container=%s error_type=EXECUTION_ERROR", container_name)
 
         # retorna resultado estruturado
         return {
@@ -117,13 +131,13 @@ def _execute_in_container(script: str, timeout: int = 5) -> dict:
     except subprocess.TimeoutExpired:
         # timeout estourou
         # matar o container
-        logger.error("Timeout. Matando container. nome=%s erro=TIMEOUT", container_name)
-        subprocess.run(
-            ["docker", "kill", container_name],
-            capture_output=True,  # silencia o output
-            text=True,
-            check=False
-        )
+        logger.info("Tempo limite no container. container=%s error_type=TIMEOUT", container_name)
+        try:
+            removal = subprocess.run(["docker", "kill", container_name], capture_output=True)
+            if removal.returncode and b"No such container:" not in removal.stderr:
+                logger.warning("Falha ao encerrar container. container=%s error_type=EXECUTION_ERROR", container_name)
+        except OSError as e:
+            logger.warning("Falha ao encerrar container. container=%s error_type=%s", container_name, type(e).__name__)
         return {
             "ok": False,
             "timed_out": True,
@@ -135,7 +149,7 @@ def _execute_in_container(script: str, timeout: int = 5) -> dict:
     except Exception as e:
         # erro inesperado
         logger.error(
-            "Erro inesperado ao executar container. nome=%s erro=EXECUTION_ERROR excecao=%s",
+            "Erro inesperado ao executar container. container=%s error_type=%s",
             container_name, type(e).__name__
         )
         return {
@@ -145,14 +159,20 @@ def _execute_in_container(script: str, timeout: int = 5) -> dict:
             "stderr": str(e),
             "returncode": -1
         }
+    finally:
+        logger.debug("Container finalizado. container=%s", container_name)
 
-def _build_submit_script(code: str, test_cases: list) -> str:
+def _build_submit_script(code: str, test_cases: list, valid_returns: list[str] | None, marker: str) -> str:
     return f"""\
 import sys
+from builtins import str as _wanda_str, type as _wanda_type
+_wanda_stderr = sys.stderr
 
 {code}
 
 test_cases = {test_cases}
+_wanda_valid_returns = {valid_returns!r}
+_wanda_invalid_return = False
 
 for i, args in enumerate(test_cases):
     try:
@@ -160,14 +180,29 @@ for i, args in enumerate(test_cases):
     except Exception as e:
         print(f"Erro no caso {{i}}: {{e}}", file=sys.stderr)
         sys.exit(1)
+    if _wanda_valid_returns is not None:
+        _wanda_invalid_return |= _wanda_type(result) is not _wanda_str or result not in _wanda_valid_returns
+
+if _wanda_invalid_return:
+    try:
+        _wanda_stderr.write("\\n" + {marker!r} + "\\n")
+    except Exception:
+        pass  # O aviso não invalida o envio.
 
 sys.exit(0)
 """
 
 
-def run_submit(code: str, test_cases: list, timeout: int = 30) -> dict:
-    script = _build_submit_script(code, test_cases)
-    return _execute_in_container(script, timeout)
+def run_submit(
+    code: str, test_cases: list, timeout: int = 30, *, valid_returns: list[str] | None = None,
+) -> dict:
+    marker = uuid.uuid4().hex
+    script = _build_submit_script(code, test_cases, valid_returns, marker)
+    result = _execute_in_container(script, timeout)
+    if result["ok"] and result["stderr"].split("\n")[-1] == marker:
+        logger.info("Codigo retornou valor invalido no envio. error_type=EXECUTION_ERROR")
+        result["stderr"] = result["stderr"].removesuffix(marker).rstrip()
+    return result
 
 
 def _build_run_script(code: str, test_cases: list, valid_returns: list) -> str:
@@ -215,18 +250,23 @@ def run_tests(code, test_cases, valid_returns, timeout=5):
     if not result["ok"]:
         return result
 
-    import json
     last_line = result["stdout"].strip().split("\n")[-1]
     try:
         result["results"] = json.loads(last_line)
-    except json.JSONDecodeError as e:
-        logger.error(
-            "Falha ao parsear JSON do container. erro=EXECUTION_ERROR excecao=%s",
-            type(e).__name__
-        )
+    except json.JSONDecodeError:
+        logger.warning("Resultado ilegivel do container de teste. error_type=JSONDecodeError")
         result["ok"] = False
         result["stderr"] = "Erro interno ao processar resultado."
         result["results"] = []
+    else:
+        results = result["results"]
+        if isinstance(results, list) and all(
+            isinstance(entry, dict) and "valid" in entry for entry in results
+        ):
+            if any(not entry["valid"] for entry in results):
+                logger.info("Codigo falhou no teste. error_type=EXECUTION_ERROR")
+            elif any(not entry.get("gameValid") for entry in results):
+                logger.info("Codigo retornou valor invalido no teste. error_type=EXECUTION_ERROR")
 
     return result
 
@@ -291,8 +331,6 @@ async def create_session(code_p1: str, code_p2: str) -> str:
         )
         scripts = (_build_session_script(code_p1), _build_session_script(code_p2))
 
-        logger.info("Criando sessao. session_id=%s", session_id)
-
         session = {
             "players": players,
             "created_at": time.monotonic(),
@@ -300,6 +338,7 @@ async def create_session(code_p1: str, code_p2: str) -> str:
         }
         session["delivery"] = asyncio.create_task(_start_session(session_id, players, scripts))
         _sessions[session_id] = session
+        logger.info("Sessao criada. session_id=%s", session_id)
         return session_id
     except Exception:
         _session_limit.release()
@@ -353,6 +392,7 @@ async def _start_player(session_id: str, player: _PlayerContainer, script: str) 
     # Só o carregador confirma o recebimento da linha completa.
     if await process.stdout.readline() != b"ready\n":
         raise RuntimeError("O carregador não confirmou o recebimento.")
+    logger.debug("Container do duelo iniciado. container=%s", player.name)
 
 
 async def _start_session(
@@ -365,10 +405,10 @@ async def _start_session(
             for player, script in zip(players, scripts, strict=True):
                 player.startup = delivery.create_task(_start_player(session_id, player, script))
         return session_id in _sessions
-    except Exception as e:
+    except Exception:
         logger.error(
-            "Falha ao entregar script. session_id=%s erro=EXECUTION_ERROR excecao=%s",
-            session_id, type(e).__name__
+            "Falha ao preparar containers do duelo. session_id=%s error_type=EXECUTION_ERROR",
+            session_id,
         )
         # se a sessão já foi encerrada, não há rodada para avisar
         if session_id in _sessions:
@@ -386,10 +426,13 @@ async def _play_player(player: _PlayerContainer, params: list):
     raw = await process.stdout.readline()
     if not raw:
         raise ConnectionError("Container encerrou sem responder à rodada.")
-    response = json.loads(raw)
-    if "error" in response:
-        raise RuntimeError(response["error"])
-    return response["choice"]
+    try:
+        response = json.loads(raw)
+        if "error" in response:
+            raise _StudentExecutionError(response["error"])
+        return response["choice"]
+    except (ValueError, TypeError, KeyError) as e:
+        raise _StudentExecutionError(str(e)) from e
 
 
 async def _play_round(
@@ -415,7 +458,6 @@ async def _play_round(
 async def execute_round(session_id: str, params_p1: list, params_p2: list, timeout: int = 5) -> dict:
     session = _sessions.get(session_id)
     if session is None and _failed_sessions.pop(session_id, None) is not None:
-        logger.error("Round em sessao com entrega falha. session_id=%s erro=EXECUTION_ERROR", session_id)
         return _round_error("EXECUTION_ERROR", _DELIVERY_ERROR_DETAIL)
     if session is None:
         return _session_not_found(session_id)
@@ -449,17 +491,27 @@ async def _execute_session_round(
                 continue
             choice = ConnectionError("Container encerrou durante a rodada.")
         if isinstance(choice, TimeoutError):
-            logger.error("Timeout no round. session_id=%s erro=TIMEOUT", session_id)
+            logger.info("Tempo limite na rodada. session_id=%s container=%s error_type=TIMEOUT",
+                        session_id, player.name)
             await _kill_session(session_id, wait_for_start=False)
             return _round_error("TIMEOUT", "Tempo limite do round atingido.")
-        logger.error(
-            "Erro de execucao no container. session_id=%s erro=EXECUTION_ERROR excecao=%s",
-            session_id, type(choice).__name__,
-        )
+        if isinstance(choice, ConnectionError):
+            logger.warning("Container caiu durante a rodada. session_id=%s container=%s error_type=EXECUTION_ERROR",
+                           session_id, player.name)
+        elif isinstance(choice, _StudentExecutionError):
+            logger.info("Codigo falhou na rodada. session_id=%s container=%s error_type=EXECUTION_ERROR",
+                        session_id, player.name)
+        else:
+            logger.error("Falha ao executar rodada. session_id=%s container=%s error_type=EXECUTION_ERROR",
+                         session_id, player.name)
         await _kill_session(session_id)
         return _round_error("EXECUTION_ERROR", str(choice))
 
-    logger.info("Round executado. session_id=%s", session_id)
+    # A sessão não recebe o jogo. O Java decide se a carta é válida para a rodada.
+    if any(not isinstance(choice, str) or choice not in _KNOWN_CHOICES for choice in choices):
+        logger.info("Codigo retornou valor invalido na rodada. session_id=%s error_type=EXECUTION_ERROR",
+                    session_id)
+    logger.debug("Rodada executada. session_id=%s", session_id)
     return {
         "ok": True,
         "player1Choice": choices[0],
@@ -480,16 +532,19 @@ def _round_error(error: str, detail: str) -> dict:
 
 
 def _session_not_found(session_id: str) -> dict:
-    logger.error("Sessao nao encontrada. session_id=%s erro=SESSION_NOT_FOUND", session_id)
+    if re.fullmatch(r"[0-9a-f]{32}", session_id):
+        logger.error("Sessao nao encontrada. session_id=%s error_type=SESSION_NOT_FOUND", session_id)
+    else:
+        logger.error("Sessao nao encontrada. error_type=SESSION_NOT_FOUND")
     return _round_error("SESSION_NOT_FOUND", f"Sessão '{session_id}' não existe ou já foi encerrada.")
 
 
 async def close_session(session_id: str) -> None:
     if session_id not in _sessions and session_id not in _failed_sessions:
-        logger.warning(
-            "Tentativa de fechar sessao inexistente. session_id=%s erro=SESSION_NOT_FOUND",
-            session_id
-        )
+        if re.fullmatch(r"[0-9a-f]{32}", session_id):
+            logger.debug("Sessao ja encerrada. session_id=%s", session_id)
+        else:
+            logger.debug("Sessao ja encerrada.")
         return
 
     # Não espera o Docker criar os containers: a remoção segue em segundo plano.
@@ -541,11 +596,17 @@ async def _remove_player_container(session_id: str, player: _PlayerContainer) ->
         remover = await asyncio.create_subprocess_exec(
             "docker", "rm", "--force", player.name,
             stdout=asyncio.subprocess.DEVNULL,
-            stderr=asyncio.subprocess.DEVNULL,
+            stderr=asyncio.subprocess.PIPE,
         )
-        await remover.wait()
+        _, stderr = await remover.communicate()
+        # Com --rm, o Docker também pode já estar removendo o container.
+        already_removed = b"No such container:" in stderr
+        removal_in_progress = b"removal of container " in stderr and b" is already in progress" in stderr
+        if remover.returncode and not (already_removed or removal_in_progress):
+            logger.warning("Falha ao remover container. session_id=%s container=%s error_type=EXECUTION_ERROR",
+                           session_id, player.name)
     except Exception as e:
-        logger.warning("Erro ao remover container. session_id=%s nome=%s excecao=%s",
+        logger.warning("Erro ao remover container. session_id=%s container=%s error_type=%s",
                        session_id, player.name, type(e).__name__)
     finally:
         if process is not None:
@@ -554,3 +615,4 @@ async def _remove_player_container(session_id: str, player: _PlayerContainer) ->
             except ProcessLookupError:
                 pass
             await process.wait()
+        logger.debug("Container do duelo finalizado. container=%s", player.name)

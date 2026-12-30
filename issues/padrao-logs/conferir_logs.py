@@ -306,9 +306,21 @@ class Conferencia:
             f"        raise ValueError({marcadores['erro'][::-1]!r}[::-1])\n"
             f"    return {marcadores['retorno'][::-1]!r}[::-1]\n"
         )
-        corpo = self.pedir("POST", rota, 200, pedido_validacao(codigo))
+        desde = instante()
+        trace_id = uuid4().hex
+        corpo = self.pedir("POST", rota, 200, pedido_validacao(codigo), trace_id=trace_id)
         if not {"valid", "answer", "thought"} <= corpo.keys():
             raise RuntimeError("Resposta de validação sem os campos do contrato")
+        conclusoes = [
+            linha for linha in self.linhas(desde)
+            if linha.dados.get("trace_id") == trace_id and linha.nivel == "INFO"
+            and "valid" in linha.campos
+        ]
+        campos_esperados = {"game": "BITS", "function": "bits", "valid": str(corpo["valid"])}
+        if len(conclusoes) != 1 or any(
+            conclusoes[0].campos.get(campo) != valor for campo, valor in campos_esperados.items()
+        ):
+            return ["esperada uma conclusao INFO com game, function e valid"]
         return []
 
     def exercitar_retorno_duelo(self):
@@ -317,8 +329,21 @@ class Conferencia:
             f"    return {self.marcadores['retorno'][::-1]!r}[::-1]\n"
         )
         with self.sessao(codigo) as sessao:
+            desde = instante()
             self.rodada(sessao, escolha=self.marcadores["retorno"])
-        return []
+            return conferir_falha(self.linhas(desde, sessao), "INFO", {
+                "session_id": sessao, "error_type": "EXECUTION_ERROR",
+            })
+
+    def exercitar_retorno_envio(self):
+        codigo = "def strategy(bit8, bit16, bit32, firewall, opp_last):\n    return None\n"
+        desde = instante()
+        trace_id = uuid4().hex
+        resposta = self.pedir("POST", "/validate", 200, pedido_validacao(codigo), trace_id=trace_id)
+        if resposta != {"valid": True, "answer": "aceita", "thought": ""}:
+            raise RuntimeError("O envio com retorno invalido deve continuar sendo aceito")
+        linhas = [linha for linha in self.linhas(desde) if linha.dados.get("trace_id") == trace_id]
+        return conferir_falha(linhas, "INFO", {"error_type": "EXECUTION_ERROR"})
 
     def pedido_recusado(self, rota, status, conferir_linhas=True):
         dados = pedido_validacao(f"# {self.marcadores['codigo']}\n" + NORMAL, self.marcadores["funcao"])
@@ -438,6 +463,7 @@ def main():
             "sessão inexistente": conferencia.sessao_inexistente,
             "volume de rodadas": conferencia.volume_rodadas,
             "marcadores em duelo": conferencia.exercitar_retorno_duelo,
+            "retorno invalido no envio": conferencia.exercitar_retorno_envio,
             **{f"marcadores em {rota}": partial(conferencia.exercitar_validacao, rota)
                for rota in ("/feedback", "/run", "/validate")},
         })
