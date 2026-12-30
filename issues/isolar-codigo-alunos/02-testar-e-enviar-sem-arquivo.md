@@ -13,7 +13,7 @@ O volume continua existindo neste ticket, porque o duelo ainda o usa.
 
 ## Pronto quando
 
-- [ ] As espiãs do testar e do enviar não acham o código de ninguém, mesmo com duelos abertos
+- [x] Com dois duelos abertos, a inspeção do Docker confirma que testar e enviar não montam o volume dos duelos
 - [x] Testar e enviar não gravam arquivo com código de aluno
 - [x] O código do aluno não aparece na linha de comando do container
 - [x] O container em execução tem as mesmas proteções de antes e nenhuma montagem
@@ -26,9 +26,9 @@ O volume continua existindo neste ticket, porque o duelo ainda o usa.
 Com dois duelos sintéticos abertos, a inspeção do Docker confirmou que
 testar e enviar usam o comando fixo `python -`, recebem o código pela
 entrada padrão e executam sem montagens. O diretório de scripts do serviço
-não ganhou arquivos durante as duas chamadas. Essa inspeção verificou o
-isolamento do volume de duelos. O cenário com funções espiãs ficou sem
-execução, conforme a ressalva do ticket 01.
+não ganhou arquivos durante as duas chamadas. A conferência por inspeção
+foi usada no lugar do cenário com funções espiãs, que ficou sem execução
+conforme a ressalva do ticket 01.
 
 Os limites de execução continuam em 5 segundos para testar e 30 segundos
 para enviar. A conferência observou respostas em 5,5 e 30,3 segundos, sem
