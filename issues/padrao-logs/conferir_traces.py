@@ -5,6 +5,7 @@ from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import StringIO
 import json
+import logging
 import os
 from pathlib import Path
 import socket
@@ -15,13 +16,25 @@ from unittest.mock import patch
 from uuid import uuid4
 
 import uvicorn
+from fastapi import Request
 from opentelemetry import _logs, trace
 from opentelemetry.sdk._logs.export import InMemoryLogExporter
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+from starlette.background import BackgroundTask
+from starlette.responses import JSONResponse
 
 from conferir_logs import conferir_falha, interpretar, pedido_validacao, requisicao
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+MARCADOR_PILHA = "wanda_conferencia_texto_da_linha"
+
+
+def erro_encadeado(marcador):
+    try:
+        raise SyntaxError(marcador, ("<sintetico>", 1, 1, MARCADOR_PILHA))  # wanda_conferencia_texto_da_linha
+    except SyntaxError as erro:
+        raise ValueError(marcador) from erro
 
 
 class OpenAILocal(BaseHTTPRequestHandler):
@@ -76,7 +89,7 @@ def conferir_evento(spans, trace_id, marcador, tipo, descricao, somente_tipo=Fal
     problemas = []
     if not any(str(evento.attributes.get("exception.type", "")).split(".")[-1] == tipo for evento in eventos):
         problemas.append(f"{descricao}: evento com tipo da exceção ausente")
-    if any(marcador in str(evento.attributes) for evento in eventos):
+    if any(segredo in str(evento.attributes) for evento in eventos for segredo in (marcador, MARCADOR_PILHA)):
         problemas.append(f"{descricao}: marcador da mensagem presente no evento do trace")
     if any(marcador in (span.status.description or "") for span in spans):
         problemas.append(f"{descricao}: marcador da mensagem presente no status do trace")
@@ -93,7 +106,7 @@ def main():
     saida = StringIO()
     marcador = f"wanda_conferencia_funcao_{uuid4().hex}"
     codigo = "def strategy(bit8, bit16, bit32, firewall, opp_last):\n    return 'BIT8'\n"
-    trace_inesperado, trace_openai = uuid4().hex, uuid4().hex
+    trace_inesperado, trace_tardio, trace_biblioteca, trace_openai = (uuid4().hex for _ in range(4))
     with openai_local() as base_url, redirect_stderr(saida), patch.dict(os.environ, {
         "OTEL_ENABLED": "true", "OPENAI_API_KEY": "chave-sintetica", "OPENAI_BASE_URL": base_url,
         "LOG_FORMAT": "json", "LOG_LEVEL": "INFO",
@@ -105,9 +118,28 @@ def main():
     ):
         from wanda_python.app import app
 
+        @app.post("/api/conferencia/{id}")
+        async def falha_inesperada(request: Request):
+            erro_encadeado((await request.json())["marcador"])
+
+        @app.post("/api/conferencia-tardia")
+        async def falha_tardia(request: Request):
+            segredo = (await request.json())["marcador"]
+            return JSONResponse({}, background=BackgroundTask(erro_encadeado, segredo))
+
+        @app.post("/api/conferencia-biblioteca")
+        async def falha_biblioteca(request: Request):
+            try:
+                erro_encadeado((await request.json())["marcador"])
+            except ValueError as erro:
+                logging.getLogger("biblioteca.sintetica").exception("Falha: %s", erro)
+            return {}
+
         with wanda_http(app) as url:
             pedir = partial(requisicao, url, "POST", "/feedback")
-            pedir(500, pedido_validacao(codigo, marcador), trace_id=trace_inesperado)
+            corpo_500 = requisicao(url, "POST", "/conferencia/123", 500, {"marcador": marcador}, trace_inesperado)
+            corpo_tardio = requisicao(url, "POST", "/conferencia-tardia", 200, {"marcador": marcador}, trace_tardio)
+            requisicao(url, "POST", "/conferencia-biblioteca", 200, {"marcador": marcador}, trace_biblioteca)
             desde_openai = len(saida.getvalue())
             pedir(200, pedido_validacao(codigo), trace_id=trace_openai)
             logs_openai = saida.getvalue()[desde_openai:]
@@ -116,6 +148,11 @@ def main():
 
     spans = exportador.get_finished_spans()
     problemas = conferir_evento(spans, trace_inesperado, marcador, "ValueError", "erro inesperado")
+    problemas += conferir_evento(spans, trace_tardio, marcador, "ValueError", "erro após a resposta")
+    if corpo_500 != "Internal Server Error":
+        problemas.append("erro inesperado: corpo da resposta 500 mudou")
+    if corpo_tardio != {}:
+        problemas.append("erro após a resposta: corpo da resposta 200 mudou")
     problemas += conferir_evento(
         spans, trace_openai, OpenAILocal.marcador, "BadRequestError", "OpenAI", somente_tipo=True,
     )
@@ -124,11 +161,30 @@ def main():
     if OpenAILocal.marcador in logs_openai:
         problemas.append("OpenAI: marcador da mensagem presente no log")
     exportados = [registro.log_record for registro in exportador_logs.get_finished_logs()]
-    if not exportados:
-        problemas.append("exportador de logs em memória não recebeu registros")
+    linhas_console = [interpretar(linha) for linha in saida.getvalue().splitlines()]
+    if any(linha.nivel == "ERROR" and linha.dados.get("logger") == "uvicorn.error" for linha in linhas_console):
+        problemas.append("uvicorn repetiu o registro do erro inesperado")
+    problemas += conferir_falha(
+        [linha for linha in linhas_console if linha.campos.get("trace_id") == trace_inesperado],
+        "ERROR", {"route": "/api/conferencia/{id}", "status": "500", "error_type": "ValueError"},
+    )
+    for trace_id in (trace_inesperado, trace_tardio, trace_biblioteca):
+        console = [linha for linha in linhas_console if linha.campos.get("trace_id") == trace_id]
+        otlp = [registro for registro in exportados if registro.trace_id == int(trace_id, 16)]
+        pilhas = [linha.dados.get("stack_trace", "") for linha in console if linha.nivel == "ERROR"]
+        pilhas_otlp = [registro.attributes.get("stack_trace", "") for registro in otlp if registro.severity_text == "ERROR"]
+        for destino, pilhas_destino in (("console", pilhas), ("OTLP", pilhas_otlp)):
+            if len(pilhas_destino) != 1 or not all(
+                "SyntaxError" in pilha and "ValueError" in pilha and "in erro_encadeado" in pilha
+                and 'File "' in pilha and ", line " in pilha for pilha in pilhas_destino
+            ):
+                problemas.append(f"{destino}: esperada uma pilha com as duas exceções e seus locais")
+    segredos = (marcador, MARCADOR_PILHA, OpenAILocal.marcador)
+    if any(segredo in saida.getvalue() for segredo in segredos):
+        problemas.append("marcador presente no console")
     if any(
         segredo in str(registro.body) or segredo in str(registro.attributes)
-        for registro in exportados for segredo in (marcador, OpenAILocal.marcador)
+        for registro in exportados for segredo in segredos
     ):
         problemas.append("marcador da mensagem presente nos logs exportados")
     print(json.dumps(problemas))

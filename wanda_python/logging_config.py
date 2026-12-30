@@ -2,8 +2,43 @@ import logging
 import os
 import warnings
 from copy import copy
+from traceback import walk_tb
 from pythonjsonlogger import jsonlogger
 from opentelemetry import trace
+
+
+def safe_stack_trace(error: BaseException) -> str:
+    lines = []
+    seen = set()
+
+    def visit(current: BaseException) -> None:
+        if id(current) in seen:
+            return
+        seen.add(id(current))
+        chained = current.__cause__
+        if chained is None and not current.__suppress_context__:
+            chained = current.__context__
+        if chained is not None:
+            visit(chained)
+        lines.append(type(current).__name__)
+        for frame, lineno in walk_tb(current.__traceback__):
+            code = frame.f_code
+            lines.append('File "%s", line %s, in %s' % (code.co_filename, lineno, code.co_name))
+        if isinstance(current, BaseExceptionGroup):
+            for nested in current.exceptions:
+                visit(nested)
+
+    visit(error)
+    return '\n'.join(lines)
+
+
+class TextFormatter(logging.Formatter):
+    def format(self, record: logging.LogRecord) -> str:
+        message = super().format(record)
+        stack = getattr(record, 'stack_trace', '')
+        if stack:
+            message += ' stack_trace=%s' % stack.replace('\n', ' | ')
+        return message
 
 
 class LogContextFilter(logging.Filter):
@@ -15,6 +50,15 @@ class LogContextFilter(logging.Filter):
         record = copy(record)
         # O Uvicorn fornece uma segunda mensagem só para a saída colorida.
         record.__dict__.pop('color_message', None)
+        error = record.exc_info[1] if record.exc_info else None
+        if error is not None:
+            record.stack_trace = safe_stack_trace(error)
+            # Bibliotecas podem interpolar a própria exceção na mensagem do log.
+            record.msg = 'Erro inesperado. error_type=%s'
+            record.args = (type(error).__name__,)
+        record.exc_info = None
+        record.exc_text = None
+        record.stack_info = None
         ctx = trace.get_current_span().get_span_context()
         record.service = self.service
         record.trace_id = format(ctx.trace_id, '032x') if ctx.is_valid else ''
@@ -38,14 +82,15 @@ def _proteger_codigo_do_aluno() -> None:
 
 def setup_logging(otel_handler: logging.Handler | None = None) -> None:
     handler = logging.StreamHandler()
-    handler.addFilter(LogContextFilter(os.getenv('SERVICE_NAME') or 'wanda-python'))
+    safe_context = LogContextFilter(os.getenv('SERVICE_NAME') or 'wanda-python')
+    handler.addFilter(safe_context)
     if os.getenv('LOG_FORMAT') == 'json':
         fmt = jsonlogger.JsonFormatter(
             '%(asctime)s %(levelname)s %(name)s %(message)s %(service)s %(trace_id)s %(span_id)s',
             rename_fields={'asctime': 'timestamp', 'levelname': 'level', 'name': 'logger'},
         )
     else:
-        fmt = logging.Formatter(
+        fmt = TextFormatter(
             '%(asctime)s [%(trace_id)s,%(span_id)s] %(levelname)-5s %(name)s - %(message)s',
         )
     handler.setFormatter(fmt)
@@ -56,6 +101,7 @@ def setup_logging(otel_handler: logging.Handler | None = None) -> None:
     root.handlers.clear()
     root.addHandler(handler)
     if otel_handler is not None:
+        otel_handler.addFilter(safe_context)
         root.addHandler(otel_handler)
 
     for name in ('uvicorn', 'uvicorn.error', 'uvicorn.asgi', 'uvicorn.access'):

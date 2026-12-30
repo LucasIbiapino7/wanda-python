@@ -374,8 +374,12 @@ class Conferencia:
             del dados["assistantStyle"]
         desde = instante()
         resposta = self.pedir("POST", rota, status, dados)
-        if status == 422 and not resposta.get("detail"):
-            raise RuntimeError("Resposta 422 sem detalhe de validação")
+        if status == 422 and resposta != {"detail": [
+            {"type": "missing", "loc": ["body", "assistantStyle"], "msg": "Field required", "input": dados},
+        ]}:
+            raise RuntimeError("Corpo da resposta 422 mudou")
+        if status == 500 and resposta != "Internal Server Error":
+            raise RuntimeError("Corpo da resposta 500 mudou")
         if not conferir_linhas:
             return []
         time.sleep(ESPERA_LOG)
