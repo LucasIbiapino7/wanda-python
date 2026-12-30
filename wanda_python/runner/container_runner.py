@@ -44,25 +44,15 @@ async def _reaper_loop() -> None:
             logger.warning("Erro no faxineiro de sessoes. excecao=%s", type(e).__name__)
 
 def _execute_in_container(script: str, timeout: int = 5) -> dict:
-    # nome único pro arquivo temporário
-    # uuid para evitar colisoes em simultaneos
-    os.makedirs(RUNNER_TMP_DIR, exist_ok=True)
-
-    filename = f"wanda_{uuid.uuid4().hex}.py"
-    tmp_path = os.path.join(RUNNER_TMP_DIR, filename)
     container_name = f"wanda_runner_{uuid.uuid4().hex}"
 
     logger.info("Iniciando container. nome=%s", container_name)
 
     try:
-        # escreve o script no diretório compartilhado
-        with open(tmp_path, "w", encoding="utf-8") as f:
-            f.write(script)
-
-        # executa o container com protecoes
         result = subprocess.run(
             [
                 "docker", "run", "--rm",  # remove o container ao terminar
+                "--interactive",  # mantém stdin aberto para receber o script
                 "--network", "none",  # sem acesso à internet
                 "--name", container_name,  # nome
                 "--memory", "128m",  # limite de memória
@@ -72,12 +62,12 @@ def _execute_in_container(script: str, timeout: int = 5) -> dict:
                 "--security-opt", "no-new-privileges",  # impede escalacao de privilegios
                 "--pids-limit", "64",  # limita quantidade de processos
                 "--read-only",
-                "-v", f"{RUNNER_VOLUME_NAME}:/scripts:ro",  # monta o volume nomeado em modo leitura
                 "python:3.11-alpine",  # imagem
-                "python", f"/scripts/{filename}"  # executa o arquivo dentro do container
+                "python", "-",  # executa o script pela entrada padrão
             ],
+            input=script,
             capture_output=True,  # captura stdout e stderr
-            text=True,  # retorna como string
+            encoding="utf-8",
             timeout=timeout  # mata se demorar mais que timeout segundos
         )
 
@@ -126,11 +116,6 @@ def _execute_in_container(script: str, timeout: int = 5) -> dict:
             "stderr": str(e),
             "returncode": -1
         }
-
-    finally:
-        # sempre deleta o arquivo, mesmo se der erro
-        if os.path.exists(tmp_path):
-            os.remove(tmp_path)
 
 def _build_submit_script(code: str, test_cases: list) -> str:
     return f"""\
