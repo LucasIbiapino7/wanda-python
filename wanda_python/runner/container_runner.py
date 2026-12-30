@@ -19,7 +19,6 @@ def _load_script():
 
 exec(_load_script())
 """
-# Maior que o limite da rodada: numa partida lenta, quem responde é o TIMEOUT dela.
 _SESSION_START_TIMEOUT = 30
 
 _sessions: dict[str, dict] = {}
@@ -284,6 +283,7 @@ async def create_session(code_p1: str, code_p2: str) -> str:
             "created_at": time.monotonic(),
             "process": None,
         }
+        session["creation"] = asyncio.create_task(_create_session_container(container_name))
         session["delivery"] = asyncio.create_task(_start_session(session_id, session, script))
         _sessions[session_id] = session
         return session_id
@@ -292,36 +292,39 @@ async def create_session(code_p1: str, code_p2: str) -> str:
         raise
 
 
+async def _create_session_container(container_name: str) -> None:
+    creator = await asyncio.create_subprocess_exec(
+        "docker", "create", "--rm", "--interactive", "--init",
+        "--name", container_name,
+        "--network", "none",
+        "--memory", "128m",
+        "--cpus", "0.5",
+        "--user", "65534:65534",
+        "--cap-drop", "ALL",
+        "--security-opt", "no-new-privileges",
+        "--pids-limit", "64",
+        "--read-only",
+        "python:3.11-alpine",
+        "python", "-u", "-c", _SESSION_LOADER,
+        stdout=asyncio.subprocess.DEVNULL,
+        stderr=asyncio.subprocess.DEVNULL,
+    )
+    if await creator.wait() != 0:
+        raise RuntimeError("Falha ao criar o container.")
+
+
 async def _start_session(session_id: str, session: dict, script: str) -> bool:
-    container_name = session["container_name"]
     try:
-        # A criação termina antes da remoção. Anexar nunca recria o container.
-        creator = await asyncio.create_subprocess_exec(
-            "docker", "create", "--rm", "--interactive", "--init",
-            "--name", container_name,
-            "--network", "none",
-            "--memory", "128m",
-            "--cpus", "0.5",
-            "--user", "65534:65534",
-            "--cap-drop", "ALL",
-            "--security-opt", "no-new-privileges",
-            "--pids-limit", "64",
-            "--read-only",
-            "python:3.11-alpine",
-            "python", "-u", "-c", _SESSION_LOADER,
-            stdout=asyncio.subprocess.DEVNULL,
-            stderr=asyncio.subprocess.DEVNULL,
-        )
-        if await creator.wait() != 0:
-            raise RuntimeError("Falha ao criar o container.")
-        if session_id not in _sessions:
-            return False
         async with asyncio.timeout(_SESSION_START_TIMEOUT):
+            # O Docker pode terminar a criação depois do prazo da preparação.
+            await asyncio.shield(session["creation"])
+            if session_id not in _sessions:
+                return False
             process = await asyncio.create_subprocess_exec(
-                "docker", "start", "--attach", "--interactive", container_name,
+                "docker", "start", "--attach", "--interactive", session["container_name"],
                 stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.STDOUT,
+                stderr=asyncio.subprocess.DEVNULL,
             )
             session["process"] = process
             process.stdin.write((json.dumps(script) + "\n").encode("utf-8"))
@@ -338,7 +341,7 @@ async def _start_session(session_id: str, session: dict, script: str) -> bool:
         # se a sessão já foi encerrada, não há rodada para avisar
         if session_id in _sessions:
             _failed_sessions[session_id] = time.monotonic()
-        await _kill_session(session_id)
+        await _kill_session(session_id, wait_for_start=False)
         return False
 
 
@@ -367,11 +370,11 @@ async def execute_round(session_id: str, params_p1: list, params_p2: list, timeo
     payload = json.dumps({"p1": params_p1, "p2": params_p2}) + "\n"
 
     try:
+        # A entrega continua em segundo plano se a chamada HTTP for cancelada.
+        if not await asyncio.shield(session["delivery"]) or session_id not in _sessions:
+            raise ConnectionError(_DELIVERY_ERROR_DETAIL)
+        process = session["process"]
         async with asyncio.timeout(timeout):
-            # A entrega continua em segundo plano se a chamada HTTP for cancelada.
-            if not await asyncio.shield(session["delivery"]) or session_id not in _sessions:
-                raise ConnectionError(_DELIVERY_ERROR_DETAIL)
-            process = session["process"]
             process.stdin.write(payload.encode("utf-8"))
             await process.stdin.drain()
             raw = await process.stdout.readline()
@@ -464,6 +467,9 @@ async def _kill_session(session_id: str, *, wait_for_start: bool = True) -> None
 async def _remove_session_container(session_id: str, session: dict, wait_for_delivery: bool) -> None:
     if wait_for_delivery:
         await session["delivery"]
+
+    # Remove por nome só depois de o Docker terminar a criação.
+    await asyncio.gather(session["creation"], return_exceptions=True)
 
     process = session["process"]
     container_name = session["container_name"]

@@ -10,6 +10,11 @@ from urllib.request import Request, urlopen
 
 ASSINATURA = "def strategy(card1, card2, card3):\n"
 NORMAL = ASSINATURA + "    return card1\n"
+AVISO = ASSINATURA + (
+    "    if card1 is 'pedra':\n"
+    "        return 'pedra'\n"
+    "    return card1\n"
+)
 ESTADO = "rodadas = []\n" + ASSINATURA + (
     "    rodadas.append(card1)\n"
     "    return card1 if len(rodadas) == 1 else card2\n"
@@ -31,6 +36,10 @@ FALHAS = {
     "erro_dos_dois": (ERRO_1, ERRO_2, "EXECUTION_ERROR", DETALHE_1),
     "laco_dentro": (LACO_DENTRO, NORMAL, "TIMEOUT", None),
     "laco_fora": (LACO_FORA, NORMAL, "TIMEOUT", None),
+}
+SUCESSOS = {
+    "estado": (ESTADO, [("pedra", "tesoura"), ("papel", "tesoura"), ("papel", "tesoura")]),
+    "aviso": (AVISO, [("pedra", "tesoura")] * 3),
 }
 
 
@@ -79,16 +88,17 @@ class API:
 
 
 def conferir_rodadas(api, caso):
-    codigo1, codigo2, erro, detalhe = FALHAS.get(caso, (ESTADO, NORMAL, None, None))
+    if caso in SUCESSOS:
+        codigo, rodadas = SUCESSOS[caso]
+        sessao = api.abrir(codigo, NORMAL)
+        try:
+            return [api.rodada(sessao, escolhas=escolhas) for escolhas in rodadas]
+        finally:
+            api.fechar(sessao)
+
+    codigo1, codigo2, erro, detalhe = FALHAS[caso]
     sessao = api.abrir(codigo1, codigo2)
     try:
-        if erro is None:
-            return [
-                api.rodada(sessao, escolhas=("pedra", "tesoura")),
-                api.rodada(sessao, escolhas=("papel", "tesoura")),
-                api.rodada(sessao, escolhas=("papel", "tesoura")),
-            ]
-
         return {
             "falha": api.rodada(sessao, erro, detalhe=detalhe),
             "apos_falha": api.rodada(sessao, "SESSION_NOT_FOUND"),
@@ -155,7 +165,7 @@ def main():
         "vagas_erro": "erro_1",
         "vagas_timeout": "laco_dentro",
     }
-    casos_rodada = ("estado", *FALHAS)
+    casos_rodada = (*SUCESSOS, *FALHAS)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("caso", nargs="?", default="todos",
                         choices=("todos", *casos_rodada, *casos_vagas))
