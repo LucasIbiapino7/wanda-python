@@ -1,0 +1,155 @@
+{
+  "estado": [
+    {
+      "player1Choice": "pedra",
+      "player2Choice": "tesoura",
+      "error": null,
+      "errorDetail": null
+    },
+    {
+      "player1Choice": "papel",
+      "player2Choice": "tesoura",
+      "error": null,
+      "errorDetail": null
+    },
+    {
+      "player1Choice": "papel",
+      "player2Choice": "tesoura",
+      "error": null,
+      "errorDetail": null
+    }
+  ],
+  "erro_1": {
+    "falha": {
+      "player1Choice": null,
+      "player2Choice": null,
+      "error": "EXECUTION_ERROR",
+      "errorDetail": "conferencia jogador 1"
+    },
+    "apos_falha": {
+      "player1Choice": null,
+      "player2Choice": null,
+      "error": "SESSION_NOT_FOUND",
+      "errorDetail": "Sessão '<id da sessão>' não existe ou já foi encerrada."
+    }
+  },
+  "erro_2": {
+    "falha": {
+      "player1Choice": null,
+      "player2Choice": null,
+      "error": "EXECUTION_ERROR",
+      "errorDetail": "conferencia jogador 2"
+    },
+    "apos_falha": {
+      "player1Choice": null,
+      "player2Choice": null,
+      "error": "SESSION_NOT_FOUND",
+      "errorDetail": "Sessão '<id da sessão>' não existe ou já foi encerrada."
+    }
+  },
+  "erro_dos_dois": {
+    "falha": {
+      "player1Choice": null,
+      "player2Choice": null,
+      "error": "EXECUTION_ERROR",
+      "errorDetail": "conferencia jogador 1"
+    },
+    "apos_falha": {
+      "player1Choice": null,
+      "player2Choice": null,
+      "error": "SESSION_NOT_FOUND",
+      "errorDetail": "Sessão '<id da sessão>' não existe ou já foi encerrada."
+    }
+  },
+  "laco_dentro": {
+    "falha": {
+      "player1Choice": null,
+      "player2Choice": null,
+      "error": "TIMEOUT",
+      "errorDetail": "Tempo limite do round atingido."
+    },
+    "apos_falha": {
+      "player1Choice": null,
+      "player2Choice": null,
+      "error": "SESSION_NOT_FOUND",
+      "errorDetail": "Sessão '<id da sessão>' não existe ou já foi encerrada."
+    }
+  },
+  "laco_fora": {
+    "falha": {
+      "player1Choice": null,
+      "player2Choice": null,
+      "error": "TIMEOUT",
+      "errorDetail": "Tempo limite do round atingido."
+    },
+    "apos_falha": {
+      "player1Choice": null,
+      "player2Choice": null,
+      "error": "SESSION_NOT_FOUND",
+      "errorDetail": "Sessão '<id da sessão>' não existe ou já foi encerrada."
+    }
+  },
+  "vagas_encerramento": {
+    "quinta_aguardou": true,
+    "liberacao": {
+      "message": "Sessão encerrada."
+    },
+    "quinta_sessao": {
+      "player1Choice": "pedra",
+      "player2Choice": "tesoura",
+      "error": null,
+      "errorDetail": null
+    },
+    "sexta_aguardou": true,
+    "sexta_sessao": {
+      "player1Choice": "pedra",
+      "player2Choice": "tesoura",
+      "error": null,
+      "errorDetail": null
+    }
+  },
+  "vagas_erro": {
+    "quinta_aguardou": true,
+    "liberacao": {
+      "player1Choice": null,
+      "player2Choice": null,
+      "error": "EXECUTION_ERROR",
+      "errorDetail": "conferencia jogador 1"
+    },
+    "quinta_sessao": {
+      "player1Choice": "pedra",
+      "player2Choice": "tesoura",
+      "error": null,
+      "errorDetail": null
+    },
+    "sexta_aguardou": true,
+    "sexta_sessao": {
+      "player1Choice": "pedra",
+      "player2Choice": "tesoura",
+      "error": null,
+      "errorDetail": null
+    }
+  },
+  "vagas_timeout": {
+    "quinta_aguardou": true,
+    "liberacao": {
+      "player1Choice": null,
+      "player2Choice": null,
+      "error": "TIMEOUT",
+      "errorDetail": "Tempo limite do round atingido."
+    },
+    "quinta_sessao": {
+      "player1Choice": "pedra",
+      "player2Choice": "tesoura",
+      "error": null,
+      "errorDetail": null
+    },
+    "sexta_aguardou": true,
+    "sexta_sessao": {
+      "player1Choice": "pedra",
+      "player2Choice": "tesoura",
+      "error": null,
+      "errorDetail": null
+    }
+  }
+}
