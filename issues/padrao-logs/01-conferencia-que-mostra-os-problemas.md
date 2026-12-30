@@ -45,12 +45,12 @@ O grupo `04` inicia uma API local em outro processo para capturar os traces em m
 
 ## Comentários
 
-Em Docker, sobre o serviço do commit `836b213`, com quatro vagas e telemetria desligada, o modo texto em `INFO` registrou 31 desvios em 15,9 segundos. Todos os casos foram concluídos e o script saiu com código `1`.
+Em Docker, sobre o serviço do commit `836b213`, com quatro vagas e telemetria desligada, o modo texto em `INFO` registrou 36 desvios em 23,3 segundos. Todos os casos foram concluídos e o script saiu com código `1`.
 
 - Tempo esgotado, exceção do aluno e queda de container saíram como `ERROR`. A sessão inexistente saiu como `ERROR` com o campo antigo `erro`. Encerrar após o tempo esgotado gerou `WARNING`.
 - Quatro rodadas produziram oito linhas `INFO`. Criação e encerramento produziram duas linhas `INFO` cada.
 - O nome sintético da função inexistente apareceu no log. Cada pedido retornou HTTP 500 e gerou dois `ERROR`. O pedido malformado retornou HTTP 422 sem a linha de diagnóstico.
 - O `trace_id` enviado não apareceu na criação da sessão. As linhas do uvicorn ficaram fora do formato do serviço e o log de acesso continuou ativo.
-- Na sonda em memória, o marcador da mensagem da exceção inesperada apareceu no evento e no status do trace. O marcador da falha da OpenAI apareceu no evento.
+- Na sonda em memória, o marcador da mensagem da exceção inesperada apareceu no evento e no status do trace, e nos logs exportados. O evento da falha da OpenAI também continha o marcador da mensagem, além do tipo.
 
-Em `DEBUG` com JSON, foram 34 desvios em 31 segundos, com todos os casos concluídos. As quatro rodadas continuaram produzindo oito linhas `INFO` e nenhuma `DEBUG`. Houve linhas fora de JSON e registros JSON sem as chaves do padrão. O faxineiro registrou a sessão abandonada sem herdar o `trace_id`. Nenhum container de sessão ficou aberto.
+Em `DEBUG` com JSON, foram 39 desvios em 31,3 segundos, com todos os casos concluídos. Cada uma das quatro rodadas medidas produziu duas linhas `INFO` e nenhuma `DEBUG`. Houve linhas fora de JSON e registros JSON sem as chaves do padrão. O faxineiro registrou a sessão abandonada sem herdar o `trace_id`. Nenhum container de sessão ficou aberto.

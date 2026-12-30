@@ -15,7 +15,7 @@ from unittest.mock import patch
 from uuid import uuid4
 
 import uvicorn
-from opentelemetry import trace
+from opentelemetry import _logs, trace
 from opentelemetry.sdk._logs.export import InMemoryLogExporter
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
@@ -70,7 +70,7 @@ def wanda_http(app):
             thread.join(timeout=5)
 
 
-def conferir_evento(spans, trace_id, marcador, tipo, descricao):
+def conferir_evento(spans, trace_id, marcador, tipo, descricao, somente_tipo=False):
     spans = [span for span in spans if format(span.context.trace_id, "032x") == trace_id]
     eventos = [evento for span in spans for evento in span.events if evento.name == "exception"]
     problemas = []
@@ -80,11 +80,16 @@ def conferir_evento(spans, trace_id, marcador, tipo, descricao):
         problemas.append(f"{descricao}: marcador da mensagem presente no evento do trace")
     if any(marcador in (span.status.description or "") for span in spans):
         problemas.append(f"{descricao}: marcador da mensagem presente no status do trace")
+    if any(marcador in str(span.attributes) for span in spans):
+        problemas.append(f"{descricao}: marcador da mensagem presente nos atributos do span")
+    if somente_tipo and any(set(evento.attributes) - {"exception.type"} for evento in eventos):
+        problemas.append(f"{descricao}: evento contém campos além do tipo da exceção")
     return problemas
 
 
 def main():
     exportador = InMemorySpanExporter()
+    exportador_logs = InMemoryLogExporter()
     saida = StringIO()
     marcador = f"wanda_conferencia_funcao_{uuid4().hex}"
     codigo = "def strategy(bit8, bit16, bit32, firewall, opp_last):\n    return 'BIT8'\n"
@@ -96,7 +101,7 @@ def main():
         "opentelemetry.exporter.otlp.proto.grpc.trace_exporter.OTLPSpanExporter", return_value=exportador,
     ), patch(
         "opentelemetry.exporter.otlp.proto.grpc._log_exporter.OTLPLogExporter",
-        return_value=InMemoryLogExporter(),
+        return_value=exportador_logs,
     ):
         from wanda_python.app import app
 
@@ -107,14 +112,25 @@ def main():
             pedir(200, pedido_validacao(codigo), trace_id=trace_openai)
             logs_openai = saida.getvalue()[desde_openai:]
         trace.get_tracer_provider().force_flush()
+        _logs.get_logger_provider().force_flush()
 
     spans = exportador.get_finished_spans()
     problemas = conferir_evento(spans, trace_inesperado, marcador, "ValueError", "erro inesperado")
-    problemas += conferir_evento(spans, trace_openai, OpenAILocal.marcador, "BadRequestError", "OpenAI")
+    problemas += conferir_evento(
+        spans, trace_openai, OpenAILocal.marcador, "BadRequestError", "OpenAI", somente_tipo=True,
+    )
     linhas = [interpretar(linha) for linha in logs_openai.splitlines()]
     problemas += conferir_falha(linhas, "ERROR", {"error_type": "BadRequestError"})
     if OpenAILocal.marcador in logs_openai:
         problemas.append("OpenAI: marcador da mensagem presente no log")
+    exportados = [registro.log_record for registro in exportador_logs.get_finished_logs()]
+    if not exportados:
+        problemas.append("exportador de logs em memória não recebeu registros")
+    if any(
+        segredo in str(registro.body) or segredo in str(registro.attributes)
+        for registro in exportados for segredo in (marcador, OpenAILocal.marcador)
+    ):
+        problemas.append("marcador da mensagem presente nos logs exportados")
     print(json.dumps(problemas))
 
 

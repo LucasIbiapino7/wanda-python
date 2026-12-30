@@ -24,7 +24,9 @@ MAOS = (["pedra", "papel", "tesoura"], ["tesoura", "pedra", "papel"])
 ASSINATURA = "def strategy(card1, card2, card3):\n"
 NORMAL = ASSINATURA + "    return card1\n"
 RODADAS = 4
+ESPERA_LOG = 0.2  # O Docker pode receber a linha depois da resposta HTTP.
 CHAVES_JSON = {"timestamp", "level", "logger", "message", "service", "trace_id", "span_id"}
+NIVEIS = ("DEBUG", "INFO", "WARN", "WARNING", "ERROR", "CRITICAL")
 TEXTO = re.compile(
     r"^\d{4}-\d\d-\d\d.*?\[(?P<trace_id>[^,]*),(?P<span_id>[^\]]*)\] "
     r"(?P<level>DEBUG|INFO|WARN(?:ING)?|ERROR|CRITICAL)\s+(?P<logger>\S+) - (?P<message>.*)$"
@@ -70,7 +72,12 @@ class Linha:
 
     @property
     def nivel(self):
-        return self.dados.get("level", self.dados.get("levelname"))
+        nivel = self.dados.get("level", self.dados.get("levelname"))
+        return nivel if nivel in NIVEIS else "desconhecido"
+
+    @property
+    def tem_trace(self):
+        return self.dados.get("trace_id") not in (None, "", "0" * 32)
 
 
 def interpretar(texto):
@@ -145,10 +152,10 @@ class Conferencia:
         finally:
             self.pedir("DELETE", f"/session/{sessao}", 200)
 
-    def rodada(self, sessao, erro=None, escolha="pedra"):
+    def rodada(self, sessao, erro=None, escolha="pedra", maos=MAOS):
         resposta = self.pedir("POST", "/session/execute", 200, {
             "sessionId": sessao,
-            "player1Parameters": MAOS[0], "player2Parameters": MAOS[1],
+            "player1Parameters": maos[0], "player2Parameters": maos[1],
         })
         if resposta.get("error") != erro:
             raise RuntimeError("A rodada devolveu um código de erro diferente do esperado")
@@ -159,13 +166,18 @@ class Conferencia:
         desde = instante()
         trace_id = uuid4().hex
         with self.sessao(trace_id=trace_id) as sessao:
-            linhas = self.linhas(desde, sessao)
-            faxineiro = [linha for linha in self.linhas(desde) if "faxineiro" in linha.mensagem.lower()]
+            registros = self.linhas(desde)
+        faxineiro = [linha for linha in registros if "faxineiro" in linha.mensagem.lower()]
+        linhas = [
+            linha for linha in registros
+            if linha not in faxineiro and (
+                linha.campos.get("session_id") == sessao
+                or str(linha.dados.get("logger", "")).startswith("wanda_python.")
+            )
+        ]
         problemas = []
         if not linhas or any(linha.dados.get("trace_id") != trace_id for linha in linhas):
             problemas.append("trace_id recebido ausente ou incorreto nas linhas da criação de sessão")
-        if any(linha.dados.get("trace_id") not in {None, "", "0" * 32} for linha in faxineiro):
-            problemas.append("faxineiro herdou trace_id do pedido")
         return problemas
 
     def conferir_faxineiro(self):
@@ -178,7 +190,7 @@ class Conferencia:
                 linhas = [linha for linha in self.linhas(desde, sessao)
                           if "faxineiro" in linha.mensagem.lower()]
                 if linhas:
-                    if any(linha.dados.get("trace_id") not in {None, "", "0" * 32} for linha in linhas):
+                    if any(linha.tem_trace for linha in linhas):
                         return ["faxineiro registrou a sessão abandonada com trace_id de pedido"]
                     return []
                 time.sleep(1)
@@ -213,15 +225,27 @@ class Conferencia:
                 ASSINATURA + f"    raise ValueError({marcador[::-1]!r}[::-1])\n",
                 "EXECUTION_ERROR", "INFO",
             ),
-            "container derrubado": (NORMAL, "EXECUTION_ERROR", "WARN"),
+            "container derrubado": (
+                "from time import sleep\n" + ASSINATURA
+                + "    if card1 == 'papel':\n        sleep(4)\n    return card1\n",
+                "EXECUTION_ERROR", "WARN",
+            ),
         }[caso]
         with self.sessao(codigo) as sessao:
-            if caso == "container derrubado":
-                self.rodada(sessao)
-                # O nome vem da sessão criada nesta execução, após uma rodada bem-sucedida.
-                docker("kill", f"wanda_session_{sessao}_1")
             desde = instante()
-            self.rodada(sessao, erro)
+            if caso == "container derrubado":
+                self.rodada(sessao)  # Confirma que os dois containers já receberam os scripts.
+                desde = instante()
+                maos_lentas = (["papel", "pedra", "tesoura"], MAOS[1])
+                with ThreadPoolExecutor(max_workers=1) as executor:
+                    em_andamento = executor.submit(self.rodada, sessao, erro, maos=maos_lentas)
+                    time.sleep(0.5)  # A estratégia leva quatro segundos na rodada lenta.
+                    if em_andamento.done():
+                        raise RuntimeError("a rodada terminou antes da queda provocada")
+                    docker("kill", f"wanda_session_{sessao}_1")
+                    em_andamento.result()
+            else:
+                self.rodada(sessao, erro)
             problemas = conferir_falha(self.linhas(desde, sessao), nivel, {"session_id": sessao, "error_type": erro})
             antes_de_fechar = instante()
         if caso == "tempo esgotado" and any(
@@ -240,21 +264,30 @@ class Conferencia:
 
     def volume_rodadas(self):
         inicio = instante()
+        volumes = []
         with self.sessao() as sessao:
+            time.sleep(ESPERA_LOG)
             criacao = self.linhas(inicio, sessao)
             # A primeira rodada aguarda a entrega dos scripts aos containers.
             self.rodada(sessao)
-            durante = instante()
+            time.sleep(ESPERA_LOG)
             for _ in range(RODADAS):
+                durante = instante()
                 self.rodada(sessao)
-            linhas = self.linhas(durante, sessao)
+                time.sleep(ESPERA_LOG)
+                linhas = self.linhas(durante, sessao)
+                volumes.append((
+                    sum(linha.nivel == "INFO" for linha in linhas),
+                    sum(linha.nivel == "DEBUG" for linha in linhas),
+                ))
             antes_de_fechar = instante()
-        debug = sum(linha.nivel == "DEBUG" for linha in linhas)
-        info = sum(linha.nivel == "INFO" for linha in linhas)
-        esperado = RODADAS if self.nivel == "DEBUG" else 0
+        debug_por_rodada = int(self.nivel == "DEBUG")
         problemas = []
-        if info or debug != esperado:
-            problemas.append(f"{RODADAS} rodadas geraram {info} INFO e {debug} DEBUG (esperado 0 INFO e {esperado} DEBUG)")
+        for numero, (info, debug) in enumerate(volumes, start=1):
+            if info or debug != debug_por_rodada:
+                problemas.append(
+                    f"rodada {numero}: {info} INFO e {debug} DEBUG (esperado 0 INFO e {debug_por_rodada} DEBUG)"
+                )
         for etapa, registros in (
             ("criação", criacao), ("encerramento", self.linhas(antes_de_fechar, sessao)),
         ):
@@ -297,14 +330,17 @@ class Conferencia:
             raise RuntimeError("Resposta 422 sem detalhe de validação")
         if not conferir_linhas:
             return []
-        time.sleep(0.2)  # O uvicorn pode registrar a exceção depois de enviar a resposta.
+        time.sleep(ESPERA_LOG)
         linhas = self.linhas(desde)
         nivel, tipo = ("INFO", "RequestValidationError") if status == 422 else ("ERROR", "ValueError")
         problemas = conferir_falha(linhas, nivel, {
             "route": "/api" + rota, "status": str(status), "error_type": tipo,
         })
         if self.formato == "json":
-            tem_pilha = any(linha.dados.get("stack_trace") for linha in linhas)
+            tem_pilha = any(
+                linha.nivel == "ERROR" and linha.campos.get("error_type") == tipo
+                and linha.dados.get("stack_trace") for linha in linhas
+            )
         else:
             tem_pilha = any(re.search(r'File ".+", line \d+, in \S+', linha.mensagem) for linha in linhas)
         if status == 500 and not tem_pilha:
@@ -324,9 +360,10 @@ class Conferencia:
 def conferir_falha(linhas, nivel, campos):
     falhas = [
         linha for linha in linhas
-        if linha.nivel in {"WARN", "WARNING", "ERROR", "CRITICAL"} or "error_type" in linha.campos
+        if (linha.nivel in {"WARN", "WARNING", "ERROR", "CRITICAL"}
+            or "error_type" in linha.campos or {"route", "status"} <= linha.campos.keys())
     ]
-    niveis = ", ".join(str(linha.nivel) for linha in falhas) or "nenhuma"
+    niveis = ", ".join(linha.nivel for linha in falhas) or "nenhuma"
     problemas = []
     if len(falhas) != 1 or falhas[0].nivel != nivel:
         problemas.append(f"esperada 1 linha {nivel}, encontradas {len(falhas)} ({niveis})")
@@ -416,7 +453,8 @@ def main():
         def conferir_marcadores():
             logs = conferencia.logs(inicio)
             return [f"marcador sintético de {nome} apareceu nos logs"
-                    for nome, marcador in conferencia.marcadores.items() if marcador in logs]
+                    for nome, marcador in conferencia.marcadores.items()
+                    if marcador in logs or marcador[::-1] in logs]
 
         relatar("privacidade", conferir_marcadores)
     if "03" in grupos:
