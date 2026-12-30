@@ -1,6 +1,6 @@
 # 03: Um container por jogador
 
-Status: fazendo
+Status: feito
 Bloqueado por: 01, 02
 
 Spec: `spec.md` nesta pasta. Leia também a ADR `docs/adr/0001-um-container-por-jogador.md`.
@@ -53,6 +53,6 @@ Para o Java, nada muda: mesmas rotas, campos e códigos de erro.
 - A queda após a primeira escolha, enquanto o outro jogador ainda rodava, retornou `EXECUTION_ERROR` e removeu o par. Ao encerrar a sessão durante a preparação, o jogador pronto foi removido antes de o Docker terminar de criar o segundo. Os eventos confirmaram a remoção do segundo logo após a criação.
 - O faxineiro removeu os dois containers. Para conferir em uma instância descartável, a idade máxima foi configurada para 1 s e a remoção ocorreu na varredura de 30 s.
 - A conferência de limpeza passou nos 62 cenários. A de isolamento reproduziu as mesmas 15 respostas, inspecionou as proteções do par e verificou que o Docker não armazena a saída de nenhum jogador.
-- A conferência conjunta na tela foi adiada a pedido do usuário. O ticket fica aberto só por ela.
+- Ticket encerrado por decisão do usuário, com a conferência na tela pendente. Ela será feita no fim da Fundação (seção 1 do backlog), com Java e Python rodando.
 - Depois da revisão, a conferência ganhou as espiãs, a queda de um só container (nas duas posições e na devolução da vaga) e a memória esgotada. Os 31 casos passaram, sem nenhuma interferência. O faxineiro e a preparação lenta continuam conferidos só à mão.
 - A revisão também mostrou que `json`, `sys` e `os`, usados sem importar, funcionavam no duelo antigo e passaram a dar `EXECUTION_ERROR`. Foi corrigido e virou o caso `modulos_sem_import`.
