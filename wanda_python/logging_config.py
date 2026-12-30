@@ -1,6 +1,7 @@
 import logging
 import os
 import warnings
+from copy import copy
 from pythonjsonlogger import jsonlogger
 from opentelemetry import trace
 
@@ -10,14 +11,17 @@ class LogContextFilter(logging.Filter):
         super().__init__()
         self.service = service
 
-    def filter(self, record: logging.LogRecord) -> bool:
+    def filter(self, record: logging.LogRecord) -> logging.LogRecord:
+        record = copy(record)
+        # O Uvicorn fornece uma segunda mensagem só para a saída colorida.
+        record.__dict__.pop('color_message', None)
         ctx = trace.get_current_span().get_span_context()
         record.service = self.service
         record.trace_id = format(ctx.trace_id, '032x') if ctx.is_valid else ''
         record.span_id = format(ctx.span_id, '016x') if ctx.is_valid else ''
         if record.levelname == 'WARNING':
             record.levelname = 'WARN'
-        return True
+        return record
 
 
 def _proteger_codigo_do_aluno() -> None:

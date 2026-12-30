@@ -35,6 +35,6 @@ Todas as linhas do serviço, inclusive as do uvicorn, saem por uma configuraçã
 
 A conferência `02` registrou quatro desvios antes da mudança em JSON com `DEBUG`. Após o rebuild, passou sem desvios em texto com `INFO` e em JSON com `DEBUG`, incluindo o faxineiro.
 
-Uma sonda HTTP em `DEBUG` confirmou a correlação com `traceparent` e a ausência do marcador de código nos logs nos dois modos de telemetria. No modo ligado, usou exportadores em memória. No modo desligado, confirmou que nenhum exportador foi criado.
+Uma sonda HTTP em `DEBUG`, também com `OPENAI_LOG=debug`, confirmou a correlação com `traceparent` e a ausência do marcador de código nos logs nos dois modos de telemetria. No modo ligado, usou exportadores em memória. No modo desligado, confirmou que nenhum exportador foi criado. O JSON de inicialização do uvicorn continha as sete chaves do padrão.
 
 Os 62 cenários da limpeza passaram sem diferenças. As conferências de isolamento do código e dos adversários também passaram.
