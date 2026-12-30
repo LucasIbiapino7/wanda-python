@@ -20,7 +20,7 @@ Script e respostas ficam nesta pasta. Não use pytest nem crie `test_*.py`. Prec
 - [ ] A espiã do duelo procura só o código de outros duelos: o adversário do mesmo duelo está fora do escopo
 - [x] Confere se sobra script de aluno em disco depois de encerrar a sessão, de erro de execução, de tempo esgotado e de reinício do serviço com sessão aberta
 - [x] Confere se sobra container de sessão depois de encerrar, de erro e de tempo esgotado
-- [ ] Inspeciona os containers em execução e registra as proteções e as montagens deles
+- [x] Inspeciona os containers em execução e registra as proteções e as montagens deles
 - [x] Registra as respostas atuais de: várias rodadas na mesma sessão, `print()` na função, texto com acento e script maior que 64 KB
 - [ ] Cada verificação pode ser rodada separadamente, porque o ticket 02 só resolve o testar e o enviar
 - [ ] Na versão atual, acusa o vazamento no testar, no enviar e no duelo, e os scripts de duelo que sobram
@@ -31,7 +31,8 @@ Script e respostas ficam nesta pasta. Não use pytest nem crie `test_*.py`. Prec
 ## Como repetir a conferência
 
 Use uma instância local dedicada, com a rede externa `wanda-network` e a
-chave da OpenAI já configurada para as chamadas de testar. O caso
+chave da OpenAI já configurada para as chamadas de testar. Mantenha a
+instância sem outros clientes durante as inspeções. O caso
 `sobras-reinicio` reinicia o serviço com uma sessão sintética aberta.
 Execute na raiz do repositório.
 
@@ -44,18 +45,22 @@ Substitua `todos` por um caso, como `testar-print`, `enviar-maior-64-kib`,
 `duelo-varias-rodadas`, `sobras-timeout` ou `protecao-duelo`. Use
 `--help` para listar os nomes aceitos.
 
-O script imprime JSON. Nos cenários de testar, os campos preenchidos pela IA
-são normalizados para permitir a comparação. Nos cenários de limpeza, os
-campos `script_depois` e `container_depois` registram o que o serviço deixou
-antes que a conferência remova os recursos da própria sessão.
+O script imprime JSON. Compare as entradas com o mesmo nome em
+`respostas-atuais.json`. Os cenários de comportamento devem conservar as
+respostas da API, com os campos gerados pela IA normalizados. Nos cenários
+de proteção, confira os limites e o resultado esperado para as montagens.
+Nos cenários de limpeza, `script_depois` e `container_depois` registram o que
+o serviço deixou antes que a conferência limpe os recursos da própria
+sessão. O script só consulta a existência do arquivo da sessão sintética
+no diretório de scripts do serviço.
 
 ## Comentários
 
-A [referência](respostas-atuais.json) registra 13 cenários executados no
+A [referência](respostas-atuais.json) registra 15 cenários executados no
 Docker. O script sintético de duelo permaneceu em disco após encerramento,
 erro, tempo esgotado e reinício. Os casos de encerramento, erro e tempo
 esgotado terminaram sem o container da sessão. A inspeção registrou as
-proteções e a montagem de um container de duelo em execução.
+proteções e as montagens dos containers de testar, enviar e duelar em execução.
 
 O ticket segue aberto. A conferência entregue cobre as respostas da API e
 as verificações de recursos de sessões sintéticas. A leitura por uma sessão

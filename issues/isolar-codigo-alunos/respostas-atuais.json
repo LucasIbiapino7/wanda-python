@@ -150,6 +150,54 @@
       }
     ]
   },
+  "protecao-testar": {
+    "rede": "none",
+    "somente_leitura": true,
+    "privilegiado": false,
+    "usuario": "65534:65534",
+    "cap_drop": [
+      "ALL"
+    ],
+    "security_opt": [
+      "no-new-privileges"
+    ],
+    "memoria_bytes": 134217728,
+    "nano_cpus": 500000000,
+    "pids": 64,
+    "auto_remove": true,
+    "montagens": [
+      {
+        "Type": "volume",
+        "Name": "wanda_runner_tmp",
+        "Destination": "/scripts",
+        "RW": false
+      }
+    ]
+  },
+  "protecao-enviar": {
+    "rede": "none",
+    "somente_leitura": true,
+    "privilegiado": false,
+    "usuario": "65534:65534",
+    "cap_drop": [
+      "ALL"
+    ],
+    "security_opt": [
+      "no-new-privileges"
+    ],
+    "memoria_bytes": 134217728,
+    "nano_cpus": 500000000,
+    "pids": 64,
+    "auto_remove": true,
+    "montagens": [
+      {
+        "Type": "volume",
+        "Name": "wanda_runner_tmp",
+        "Destination": "/scripts",
+        "RW": false
+      }
+    ]
+  },
   "sobras-reinicio": {
     "script_antes": true,
     "script_depois": true,

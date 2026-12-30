@@ -1,6 +1,7 @@
 """Confere respostas HTTP, limpeza e proteções de sessões sintéticas do Wanda."""
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 import json
 from pathlib import Path
@@ -14,12 +15,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "limpeza"))
 import conferir_api as api
 
 
-api.BASE_URL = "http://wanda-python:8000/api"
-VOLUME = Path("/tmp/wanda_runner")
+SERVICO = "wanda-python"
+PORTA = 8000
+api.BASE_URL = f"http://{SERVICO}:{PORTA}/api"
+VOLUME = "/tmp/wanda_runner"
 PARAMETROS = ["pedra", "papel", "tesoura", "pedra"]
 FUNCAO = api.codigo("jokenpo2", "correta")
 FUNCAO_COM_PRINT = FUNCAO.replace("    return", '    print("Olá, Wanda!")\n    return')
 FUNCAO_GRANDE = FUNCAO + "# " + "x" * (65 * 1024) + "\n"
+FUNCAO_INSPECAO = FUNCAO.replace(
+    "    return", "    for _ in range(2_000_000):\n        pass\n    return",
+)
 
 
 def docker(*args):
@@ -42,7 +48,7 @@ def container_existe(nome, *, todos=True):
 
 def api_disponivel():
     try:
-        with socket.create_connection(("wanda-python", 8000), timeout=1):
+        with socket.create_connection((SERVICO, PORTA), timeout=1):
             return True
     except OSError:
         return False
@@ -66,6 +72,11 @@ def remover_container_restante(nome):
         esperar(lambda: not container_existe(nome), f"Container ainda presente: {nome}", segundos=5)
 
 
+def script_existe(arquivo):
+    resposta = docker("exec", SERVICO, "sh", "-c", 'if test -f "$1"; then echo sim; fi', "sh", arquivo)
+    return resposta == "sim"
+
+
 @contextmanager
 def sessao_sintetica(funcao):
     resposta = api.requisicao("POST", "/session", {
@@ -78,7 +89,7 @@ def sessao_sintetica(funcao):
     if not isinstance(sessao, str) or not re.fullmatch(r"[0-9a-f]{32}", sessao):
         raise ValueError("A criação retornou um identificador de sessão inválido")
     nome = f"wanda_session_{sessao}"
-    arquivo = VOLUME / f"{nome}.py"
+    arquivo = f"{VOLUME}/{nome}.py"
     try:
         esperar(lambda: container_existe(nome, todos=False), "Container da sessão não iniciou")
         yield sessao, nome, arquivo
@@ -89,7 +100,7 @@ def sessao_sintetica(funcao):
             try:
                 remover_container_restante(nome)
             finally:
-                arquivo.unlink(missing_ok=True)
+                docker("exec", SERVICO, "rm", "-f", "--", arquivo)
 
 
 def rodada(sessao, parametros=PARAMETROS, escolha=None):
@@ -140,7 +151,7 @@ def verificar_sobras(cenario):
         "timeout": api.codigo("jokenpo2", "laco_infinito"),
     }
     with sessao_sintetica(funcoes[cenario]) as (sessao, nome, arquivo):
-        resultado = {"script_antes": arquivo.is_file()}
+        resultado = {"script_antes": script_existe(arquivo)}
         if cenario == "encerramento":
             resultado["resposta"] = encerrar(sessao)
         else:
@@ -150,7 +161,7 @@ def verificar_sobras(cenario):
         while container_existe(nome) and time.monotonic() < limite:
             time.sleep(0.2)
         resultado["container_depois"] = container_existe(nome)
-        resultado["script_depois"] = arquivo.is_file()
+        resultado["script_depois"] = script_existe(arquivo)
         return resultado
 
 
@@ -159,14 +170,14 @@ def verificar_reinicio():
         outros = docker("ps", "--filter", "name=wanda_session_", "--format", "{{.Names}}")
         if outros.splitlines() != [nome]:
             raise ValueError("Use uma instância local dedicada para a conferência de reinício")
-        antes = arquivo.is_file()
-        docker("restart", "wanda-python")
+        antes = script_existe(arquivo)
+        docker("restart", SERVICO)
         esperar(api_disponivel, "A API não voltou após o reinício")
         resposta = api.executar_rodada(sessao, PARAMETROS, "SESSION_NOT_FOUND")
-        return {"script_antes": antes, "script_depois": arquivo.is_file(), "resposta": resposta}
+        return {"script_antes": antes, "script_depois": script_existe(arquivo), "resposta": resposta}
 
 
-def inspecionar_protecoes():
+def inspecionar_protecoes(nome):
     campos = {
         "rede": ".HostConfig.NetworkMode",
         "somente_leitura": ".HostConfig.ReadonlyRootfs",
@@ -180,15 +191,44 @@ def inspecionar_protecoes():
         "auto_remove": ".HostConfig.AutoRemove",
         "montagens": ".Mounts",
     }
+    formato = "\n".join("{{json " + campo + "}}" for campo in campos.values())
+    valores = map(json.loads, docker("inspect", "--format", formato, nome).splitlines())
+    resultado = dict(zip(campos, valores, strict=True))
+    resultado["montagens"] = [
+        {chave: montagem[chave] for chave in ("Type", "Name", "Destination", "RW") if chave in montagem}
+        for montagem in resultado["montagens"]
+    ]
+    return resultado
+
+
+def inspecionar_duelo():
     with sessao_sintetica(FUNCAO) as (_, nome, _):
-        formato = "\n".join("{{json " + campo + "}}" for campo in campos.values())
-        valores = map(json.loads, docker("inspect", "--format", formato, nome).splitlines())
-        resultado = dict(zip(campos, valores, strict=True))
-        resultado["montagens"] = [
-            {chave: montagem[chave] for chave in ("Type", "Name", "Destination", "RW") if chave in montagem}
-            for montagem in resultado["montagens"]
-        ]
-        return resultado
+        return inspecionar_protecoes(nome)
+
+
+def containers_de_execucao():
+    nomes = docker("ps", "--filter", "name=wanda_runner_", "--format", "{{.Names}}")
+    return [nome for nome in nomes.splitlines() if re.fullmatch(r"wanda_runner_[0-9a-f]{32}", nome)]
+
+
+def inspecionar_execucao(rota):
+    if containers_de_execucao():
+        raise ValueError("Use uma instância local dedicada para inspecionar a execução")
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        requisicao = executor.submit(verificar_funcao, rota, FUNCAO_INSPECAO)
+        limite = time.monotonic() + 10
+        while time.monotonic() < limite and not requisicao.done():
+            nomes = containers_de_execucao()
+            if len(nomes) > 1:
+                raise ValueError("Mais de um container de execução ativo")
+            if nomes:
+                protecoes = inspecionar_protecoes(nomes[0])
+                requisicao.result()
+                return protecoes
+            time.sleep(0.05)
+        if requisicao.done():
+            requisicao.result()
+        raise ValueError("O container terminou antes da inspeção ou não iniciou")
 
 
 CASOS = {
@@ -203,7 +243,9 @@ CASOS = {
     "sobras-encerramento": lambda: verificar_sobras("encerramento"),
     "sobras-erro": lambda: verificar_sobras("erro"),
     "sobras-timeout": lambda: verificar_sobras("timeout"),
-    "protecao-duelo": inspecionar_protecoes,
+    "protecao-duelo": inspecionar_duelo,
+    "protecao-testar": lambda: inspecionar_execucao("run"),
+    "protecao-enviar": lambda: inspecionar_execucao("validate"),
     "sobras-reinicio": verificar_reinicio,
 }
 
@@ -213,11 +255,14 @@ def main():
     parser.add_argument("caso", choices=["todos", *CASOS])
     args = parser.parse_args()
     casos = CASOS if args.caso == "todos" else {args.caso: CASOS[args.caso]}
+    resultados = {}
+    etapa = "conexão com a API"
     try:
         esperar(api_disponivel, "A API não está disponível")
-        resultados = {nome: conferir() for nome, conferir in casos.items()}
+        for etapa, conferir in casos.items():
+            resultados[etapa] = conferir()
     except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as erro:
-        parser.exit(1, f"Falha na conferência: {erro}\n")
+        parser.exit(1, f"Falha na conferência de {etapa} ({type(erro).__name__}).\n")
     print(json.dumps(resultados, ensure_ascii=False, indent=2))
 
 
