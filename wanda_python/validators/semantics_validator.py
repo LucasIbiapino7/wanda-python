@@ -5,6 +5,7 @@ from openai import OpenAIError
 from typing import Set, Iterable
 import logging
 from opentelemetry import trace
+from wanda_python.otel import openai_chat_span
 
 from ..games.registry import GameSpec
 
@@ -13,7 +14,7 @@ tracer = trace.get_tracer(__name__)
 
 
 def ask_openai(prompt: str, api_key: str) -> dict:
-    with tracer.start_as_current_span("openai.chat") as span:
+    with openai_chat_span(tracer) as span:
         span.set_attribute("openai.model", "gpt-4o-mini")
         span.set_attribute("openai.prompt_length", len(prompt))
 

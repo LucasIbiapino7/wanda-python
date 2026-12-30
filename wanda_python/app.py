@@ -18,6 +18,7 @@ logging.getLogger('uvicorn.error').addFilter(is_new_server_error)
 
 app = FastAPI()
 app.add_exception_handler(RequestValidationError, log_validation_error)
+# Registra dentro do span HTTP e propaga falhas de respostas iniciadas fora dele.
 app.add_middleware(LogUnexpectedErrorMiddleware)
 FastAPIInstrumentor.instrument_app(app)
 app.add_middleware(PropagateResponseErrorMiddleware)

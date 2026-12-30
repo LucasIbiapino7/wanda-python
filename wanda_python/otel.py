@@ -1,4 +1,6 @@
 import os
+from collections.abc import Iterator
+from contextlib import contextmanager
 from opentelemetry import trace
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
@@ -12,6 +14,19 @@ from opentelemetry._logs import set_logger_provider
 from opentelemetry.sdk._logs import LoggerProvider, LoggingHandler
 from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
 from opentelemetry.exporter.otlp.proto.grpc._log_exporter import OTLPLogExporter
+
+
+@contextmanager
+def openai_chat_span(tracer: trace.Tracer) -> Iterator[trace.Span]:
+    with tracer.start_as_current_span(
+        'openai.chat', record_exception=False, set_status_on_exception=False,
+    ) as span:
+        try:
+            yield span
+        except Exception as error:
+            span.add_event('exception', {'exception.type': type(error).__name__})
+            span.set_status(trace.StatusCode.ERROR)
+            raise
 
 
 def configure_otel() -> LoggingHandler | None:

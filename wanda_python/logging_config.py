@@ -1,6 +1,7 @@
 import logging
 import os
 import warnings
+from collections.abc import Mapping
 from copy import copy
 from traceback import walk_tb
 from pythonjsonlogger import jsonlogger
@@ -51,11 +52,17 @@ class LogContextFilter(logging.Filter):
         # O Uvicorn fornece uma segunda mensagem só para a saída colorida.
         record.__dict__.pop('color_message', None)
         error = record.exc_info[1] if record.exc_info else None
+        if error is None and isinstance(record.msg, BaseException):
+            error = record.msg
+        if error is None:
+            args = record.args.values() if isinstance(record.args, Mapping) else record.args
+            error = next((arg for arg in (args or ()) if isinstance(arg, BaseException)), None)
         if error is not None:
-            record.stack_trace = safe_stack_trace(error)
             # Bibliotecas podem interpolar a própria exceção na mensagem do log.
-            record.msg = 'Erro inesperado. error_type=%s'
+            record.msg = 'Falha. error_type=%s'
             record.args = (type(error).__name__,)
+            if record.levelno >= logging.ERROR:
+                record.stack_trace = safe_stack_trace(error)
         record.exc_info = None
         record.exc_text = None
         record.stack_info = None

@@ -3,12 +3,13 @@ import json
 from openai import OpenAIError
 import logging
 from opentelemetry import trace
+from wanda_python.otel import openai_chat_span
 
 logger = logging.getLogger(__name__)
 tracer = trace.get_tracer(__name__)
 
 def ask_openai(prompt: str, api_key: str) -> dict:
-    with tracer.start_as_current_span("openai.chat") as span:
+    with openai_chat_span(tracer) as span:
         span.set_attribute("openai.model", "gpt-4o-mini")
         span.set_attribute("openai.prompt_length", len(prompt))
 

@@ -39,11 +39,16 @@ def erro_encadeado(marcador):
 
 class OpenAILocal(BaseHTTPRequestHandler):
     marcador = f"wanda_conferencia_openai_{uuid4().hex}"
+    resposta_incompleta = False
 
     def do_POST(self):
-        corpo = json.dumps({"error": {"message": self.marcador, "type": "invalid_request_error"}}).encode()
         self.rfile.read(int(self.headers["Content-Length"]))
-        self.send_response(400)
+        if self.resposta_incompleta:
+            corpo = json.dumps({"choices": []}).encode()
+            self.send_response(200)
+        else:
+            corpo = json.dumps({"error": {"message": self.marcador, "type": "invalid_request_error"}}).encode()
+            self.send_response(400)
         self.send_header("Content-Type", "application/json")
         self.end_headers()
         self.wfile.write(corpo)
@@ -107,6 +112,7 @@ def main():
     marcador = f"wanda_conferencia_funcao_{uuid4().hex}"
     codigo = "def strategy(bit8, bit16, bit32, firewall, opp_last):\n    return 'BIT8'\n"
     trace_inesperado, trace_tardio, trace_biblioteca, trace_openai = (uuid4().hex for _ in range(4))
+    trace_openai_incompleto = uuid4().hex
     with openai_local() as base_url, redirect_stderr(saida), patch.dict(os.environ, {
         "OTEL_ENABLED": "true", "OPENAI_API_KEY": "chave-sintetica", "OPENAI_BASE_URL": base_url,
         "LOG_FORMAT": "json", "LOG_LEVEL": "INFO",
@@ -132,7 +138,11 @@ def main():
             try:
                 erro_encadeado((await request.json())["marcador"])
             except ValueError as erro:
-                logging.getLogger("biblioteca.sintetica").exception("Falha: %s", erro)
+                biblioteca = logging.getLogger("biblioteca.sintetica")
+                biblioteca.exception("Falha: %s", erro)
+                biblioteca.warning("Falha contornada: %s", erro, exc_info=True)
+                biblioteca.warning("Falha contornada: %(erro)s", {"erro": erro})
+                biblioteca.info(erro)
             return {}
 
         with wanda_http(app) as url:
@@ -143,6 +153,8 @@ def main():
             desde_openai = len(saida.getvalue())
             pedir(200, pedido_validacao(codigo), trace_id=trace_openai)
             logs_openai = saida.getvalue()[desde_openai:]
+            OpenAILocal.resposta_incompleta = True
+            pedir(500, pedido_validacao(codigo), trace_id=trace_openai_incompleto)
         trace.get_tracer_provider().force_flush()
         _logs.get_logger_provider().force_flush()
 
@@ -155,6 +167,11 @@ def main():
         problemas.append("erro após a resposta: corpo da resposta 200 mudou")
     problemas += conferir_evento(
         spans, trace_openai, OpenAILocal.marcador, "BadRequestError", "OpenAI", somente_tipo=True,
+    )
+    spans_openai_incompleto = [span for span in spans if span.name == "openai.chat"]
+    problemas += conferir_evento(
+        spans_openai_incompleto, trace_openai_incompleto, "NoneType", "AttributeError",
+        "resposta incompleta da OpenAI", somente_tipo=True,
     )
     linhas = [interpretar(linha) for linha in logs_openai.splitlines()]
     problemas += conferir_falha(linhas, "ERROR", {"error_type": "BadRequestError"})
@@ -179,6 +196,10 @@ def main():
                 and 'File "' in pilha and ", line " in pilha for pilha in pilhas_destino
             ):
                 problemas.append(f"{destino}: esperada uma pilha com as duas exceções e seus locais")
+    if any(linha.nivel == "WARN" and linha.dados.get("stack_trace") for linha in linhas_console):
+        problemas.append("console: advertência de biblioteca contém pilha")
+    if any(registro.severity_text == "WARN" and registro.attributes.get("stack_trace") for registro in exportados):
+        problemas.append("OTLP: advertência de biblioteca contém pilha")
     segredos = (marcador, MARCADOR_PILHA, OpenAILocal.marcador)
     if any(segredo in saida.getvalue() for segredo in segredos):
         problemas.append("marcador presente no console")
