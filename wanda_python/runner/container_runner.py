@@ -30,6 +30,8 @@ _DELIVERY_ERROR_DETAIL = "Falha ao entregar o código ao container."
 _MAX_SESSIONS = int(os.environ.get("WANDA_MAX_SESSIONS", "4"))
 _MAX_SESSION_AGE = int(os.environ.get("WANDA_MAX_SESSION_AGE", "300"))
 _session_limit = asyncio.Semaphore(_MAX_SESSIONS)
+# Uma criação atrasada ainda ocupa o Docker depois de a sessão devolver a vaga.
+_container_creation_limit = asyncio.Semaphore(_MAX_SESSIONS)
 _reaper_task: asyncio.Task | None = None
 
 def _ensure_reaper_started() -> None:
@@ -283,7 +285,6 @@ async def create_session(code_p1: str, code_p2: str) -> str:
             "created_at": time.monotonic(),
             "process": None,
         }
-        session["creation"] = asyncio.create_task(_create_session_container(container_name))
         session["delivery"] = asyncio.create_task(_start_session(session_id, session, script))
         _sessions[session_id] = session
         return session_id
@@ -293,31 +294,40 @@ async def create_session(code_p1: str, code_p2: str) -> str:
 
 
 async def _create_session_container(container_name: str) -> None:
-    creator = await asyncio.create_subprocess_exec(
-        "docker", "create", "--rm", "--interactive", "--init",
-        "--name", container_name,
-        "--network", "none",
-        "--memory", "128m",
-        "--cpus", "0.5",
-        "--user", "65534:65534",
-        "--cap-drop", "ALL",
-        "--security-opt", "no-new-privileges",
-        "--pids-limit", "64",
-        "--read-only",
-        "python:3.11-alpine",
-        "python", "-u", "-c", _SESSION_LOADER,
-        stdout=asyncio.subprocess.DEVNULL,
-        stderr=asyncio.subprocess.DEVNULL,
-    )
-    if await creator.wait() != 0:
-        raise RuntimeError("Falha ao criar o container.")
+    try:
+        creator = await asyncio.create_subprocess_exec(
+            "docker", "create", "--rm", "--interactive", "--init",
+            "--name", container_name,
+            "--network", "none",
+            "--memory", "128m",
+            "--cpus", "0.5",
+            "--user", "65534:65534",
+            "--cap-drop", "ALL",
+            "--security-opt", "no-new-privileges",
+            "--pids-limit", "64",
+            "--read-only",
+            "python:3.11-alpine",
+            "python", "-u", "-c", _SESSION_LOADER,
+            stdout=asyncio.subprocess.DEVNULL,
+            stderr=asyncio.subprocess.DEVNULL,
+        )
+        if await creator.wait() != 0:
+            raise RuntimeError("Falha ao criar o container.")
+    finally:
+        _container_creation_limit.release()
 
 
 async def _start_session(session_id: str, session: dict, script: str) -> bool:
     try:
         async with asyncio.timeout(_SESSION_START_TIMEOUT):
+            await _container_creation_limit.acquire()
+            if session_id not in _sessions:
+                _container_creation_limit.release()
+                return False
+            creation = asyncio.create_task(_create_session_container(session["container_name"]))
+            session["creation"] = creation
             # O Docker pode terminar a criação depois do prazo da preparação.
-            await asyncio.shield(session["creation"])
+            await asyncio.shield(creation)
             if session_id not in _sessions:
                 return False
             process = await asyncio.create_subprocess_exec(
@@ -468,8 +478,11 @@ async def _remove_session_container(session_id: str, session: dict, wait_for_del
     if wait_for_delivery:
         await session["delivery"]
 
+    creation = session.get("creation")
+    if creation is None:
+        return
     # Remove por nome só depois de o Docker terminar a criação.
-    await asyncio.gather(session["creation"], return_exceptions=True)
+    await asyncio.gather(creation, return_exceptions=True)
 
     process = session["process"]
     container_name = session["container_name"]
