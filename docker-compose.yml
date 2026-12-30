@@ -8,13 +8,13 @@ services:
       dockerfile: Dockerfile
     ports:
       - "8000:8000"
-    command: uvicorn wanda_python.app:app --host 0.0.0.0 --port 8000
     environment:
       - OPENAI_API_KEY=${OPENAI_API_KEY}
       - SERVICE_NAME=${SERVICE_NAME}
       - LOG_FORMAT=${LOG_FORMAT}
       - LOG_LEVEL=${LOG_LEVEL}
       - WANDA_MAX_SESSIONS=${WANDA_MAX_SESSIONS:-4}
+      - OTEL_ENABLED=${OTEL_ENABLED:-false}
       - OTEL_ENDPOINT=${OTEL_ENDPOINT}
       - OTEL_SERVICE_NAME=${OTEL_SERVICE_NAME}
     volumes:

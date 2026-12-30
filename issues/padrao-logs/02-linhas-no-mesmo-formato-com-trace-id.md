@@ -1,6 +1,6 @@
 # 02: Toda linha no mesmo formato e com trace_id
 
-Status: a fazer
+Status: feito
 Bloqueado por: 01
 
 Spec: `spec.md` nesta pasta.
@@ -12,21 +12,29 @@ Todas as linhas do serviço, inclusive as do uvicorn, saem por uma configuraçã
 ## Pronto quando
 
 **Padrão escrito**
-- [ ] O `docs/logs.md` existe, com o texto exato da spec
-- [ ] No `AGENTS.md`, a convenção de log aponta para ele e mantém o uso de `%s`, e a regra inviolável sobre logs cita também os traces
+- [x] O `docs/logs.md` existe, com o texto exato da spec
+- [x] No `AGENTS.md`, a convenção de log aponta para ele e mantém o uso de `%s`, e a regra inviolável sobre logs cita também os traces
 
 **Formato**
-- [ ] Existe uma configuração de log só
-- [ ] Em JSON, toda linha é um JSON válido com as chaves do padrão, inclusive as do uvicorn. Em texto, a linha mostra `trace_id` e `span_id`
-- [ ] Os níveis saem como `WARN` e não `WARNING`
-- [ ] O log de acesso do uvicorn está desligado
-- [ ] Com `DEBUG` ligado, `openai`, `httpx` e `httpcore` continuam sem registrar o código do aluno, e `SyntaxWarning` continua ignorado
+- [x] Existe uma configuração de log só
+- [x] Em JSON, toda linha é um JSON válido com as chaves do padrão, inclusive as do uvicorn. Em texto, a linha mostra `trace_id` e `span_id`
+- [x] Os níveis saem como `WARN` e não `WARNING`
+- [x] O log de acesso do uvicorn está desligado
+- [x] Com `DEBUG` ligado, `openai`, `httpx` e `httpcore` continuam sem registrar o código do aluno, e `SyntaxWarning` continua ignorado
 
 **`trace_id` e telemetria**
-- [ ] Com a telemetria desligada, o id do `traceparent` aparece nas linhas do pedido, e o serviço não abre conexão com o coletor
-- [ ] As linhas do faxineiro não carregam o `trace_id` de nenhum pedido
-- [ ] `OTEL_ENABLED` está no compose, com padrão `false`, e no `.env.example`. Um valor definido no ambiente chega ao serviço
+- [x] Com a telemetria desligada, o id do `traceparent` aparece nas linhas do pedido, e o serviço não abre conexão com o coletor
+- [x] As linhas do faxineiro não carregam o `trace_id` de nenhum pedido
+- [x] `OTEL_ENABLED` está no compose, com padrão `false`, e no `.env.example`. Um valor definido no ambiente chega ao serviço
 
 **Conferência**
-- [ ] Os casos deste ticket na conferência do 01 não acusam mais problema
-- [ ] As conferências da limpeza, do isolamento entre alunos e do isolamento dos adversários não acusam diferença nas respostas
+- [x] Os casos deste ticket na conferência do 01 não acusam mais problema
+- [x] As conferências da limpeza, do isolamento entre alunos e do isolamento dos adversários não acusam diferença nas respostas
+
+## Comentários
+
+A conferência `02` registrou quatro desvios antes da mudança em JSON com `DEBUG`. Após o rebuild, passou sem desvios em texto com `INFO` e em JSON com `DEBUG`, incluindo o faxineiro.
+
+Uma sonda HTTP em `DEBUG` confirmou a correlação com `traceparent` e a ausência do marcador de código nos logs nos dois modos de telemetria. No modo ligado, usou exportadores em memória. No modo desligado, confirmou que nenhum exportador foi criado.
+
+Os 62 cenários da limpeza passaram sem diferenças. As conferências de isolamento do código e dos adversários também passaram.

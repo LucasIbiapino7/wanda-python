@@ -8,7 +8,7 @@ Motor do Wanda: valida código Python de alunos, executa em containers Docker e 
 - No duelo, cada jogador roda no próprio container, que recebe só o código e os parâmetros dele. Nada do adversário entra ali.
 - As proteções do container (sem rede, somente leitura, sem privilégios, limites de memória, CPU, processos e tempo) nunca são afrouxadas para fazer algo funcionar.
 - A dica nunca entrega a função pronta; no máximo, mostra o trecho do passo atual.
-- Logs levam só identificadores (`session_id`, `game`, `function`, nome do container). Nunca registre nome, e-mail, código do aluno, a saída dele (stdout/stderr) nem mensagem de erro gerada pelo código dele.
+- Logs e traces levam só identificadores (`session_id`, `game`, `function`, nome do container). Nunca registre nome, e-mail, código do aluno, a saída dele (stdout/stderr) nem mensagem de erro gerada pelo código dele.
 - O `.env` não é aberto nem exibido. As variáveis estão no `.env.example`.
 
 ## Git
@@ -38,4 +38,4 @@ Motor do Wanda: valida código Python de alunos, executa em containers Docker e 
 - Os prompts estão inline nos validators, duplicados por estilo (`VERBOSE`/`SUCCINCT`). Uma mudança de prompt vale para os dois estilos e é conferida com um código de aluno real, verificando na mão que a resposta não entrega a função. O modelo (`gpt-4o-mini`) e o JSON `pensamento`/`resposta` só mudam se for pedido.
 
 ## Convenções
-- Log: `logger.info("Mensagem sem acento. chave=%s", valor)`, com `%s`, nunca f-string.
+- Siga o [padrão de logs](docs/logs.md) e use `%s`, nunca f-string.

@@ -6,6 +6,7 @@ import asyncio
 import logging
 import time
 from dataclasses import dataclass
+from contextvars import Context
 
 logger = logging.getLogger(__name__)
 
@@ -47,13 +48,13 @@ def _ensure_reaper_started() -> None:
     """Liga o faxineiro de sessões na primeira vez que for necessário (idempotente)."""
     global _reaper_task
     if _reaper_task is None:
-        _reaper_task = asyncio.create_task(_reaper_loop())
-        logger.info("Faxineiro de sessoes iniciado. limite=%s idade_max=%ss",
-                    _MAX_SESSIONS, _MAX_SESSION_AGE)
+        _reaper_task = asyncio.create_task(_reaper_loop(), context=Context())
 
 
 async def _reaper_loop() -> None:
     """A cada 30s, mata sessões mais velhas que _MAX_SESSION_AGE (libera a vaga delas)."""
+    logger.info("Faxineiro de sessoes iniciado. limite=%s idade_max=%ss",
+                _MAX_SESSIONS, _MAX_SESSION_AGE)
     while True:
         await asyncio.sleep(30)
         try:
