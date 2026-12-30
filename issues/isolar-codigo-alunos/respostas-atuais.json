@@ -1,0 +1,166 @@
+{
+  "duelo-varias-rodadas": [
+    {
+      "status": 200,
+      "corpo": {
+        "player1Choice": "pedra",
+        "player2Choice": "pedra",
+        "error": null,
+        "errorDetail": null
+      }
+    },
+    {
+      "status": 200,
+      "corpo": {
+        "player1Choice": "papel",
+        "player2Choice": "papel",
+        "error": null,
+        "errorDetail": null
+      }
+    },
+    {
+      "status": 200,
+      "corpo": {
+        "player1Choice": "tesoura",
+        "player2Choice": "tesoura",
+        "error": null,
+        "errorDetail": null
+      }
+    }
+  ],
+  "duelo-print": {
+    "status": 200,
+    "corpo": {
+      "player1Choice": "pedra",
+      "player2Choice": "pedra",
+      "error": null,
+      "errorDetail": null
+    }
+  },
+  "duelo-acento": {
+    "status": 200,
+    "corpo": {
+      "player1Choice": "ação",
+      "player2Choice": "pedra",
+      "error": null,
+      "errorDetail": null
+    }
+  },
+  "duelo-maior-64-kib": {
+    "status": 200,
+    "corpo": {
+      "player1Choice": "pedra",
+      "player2Choice": "pedra",
+      "error": null,
+      "errorDetail": null
+    }
+  },
+  "testar-print": {
+    "status": 200,
+    "corpo": {
+      "valid": true,
+      "answer": "Resultados dos testes (10 de 10 retornaram uma carta válida):\n\nTeste 1: card1=\"pedra\", card2=\"papel\", opponentCard1=\"tesoura\", opponentCard2=\"pedra\" → retornou \"pedra\" ✓\nTeste 2: card1=\"papel\", card2=\"pedra\", opponentCard1=\"papel\", opponentCard2=\"tesoura\" → retornou \"papel\" ✓\nTeste 3: card1=\"tesoura\", card2=\"tesoura\", opponentCard1=\"pedra\", opponentCard2=\"papel\" → retornou \"tesoura\" ✓\nTeste 4: card1=\"pedra\", card2=\"pedra\", opponentCard1=\"papel\", opponentCard2=\"tesoura\" → retornou \"pedra\" ✓\nTeste 5: card1=\"papel\", card2=\"papel\", opponentCard1=\"pedra\", opponentCard2=\"tesoura\" → retornou \"papel\" ✓\nTeste 6: card1=\"tesoura\", card2=\"tesoura\", opponentCard1=\"pedra\", opponentCard2=\"papel\" → retornou \"tesoura\" ✓\nTeste 7: card1=\"pedra\", card2=\"papel\", opponentCard1=\"pedra\", opponentCard2=\"tesoura\" → retornou \"pedra\" ✓\nTeste 8: card1=\"pedra\", card2=\"tesoura\", opponentCard1=\"papel\", opponentCard2=\"papel\" → retornou \"pedra\" ✓\nTeste 9: card1=\"papel\", card2=\"tesoura\", opponentCard1=\"pedra\", opponentCard2=\"pedra\" → retornou \"papel\" ✓\nTeste 10: card1=\"pedra\", card2=\"tesoura\", opponentCard1=\"tesoura\", opponentCard2=\"papel\" → retornou \"pedra\" ✓\n\n<texto da IA preenchido>",
+      "thought": "<texto da IA preenchido>"
+    }
+  },
+  "testar-maior-64-kib": {
+    "status": 200,
+    "corpo": {
+      "valid": true,
+      "answer": "Resultados dos testes (10 de 10 retornaram uma carta válida):\n\nTeste 1: card1=\"pedra\", card2=\"papel\", opponentCard1=\"tesoura\", opponentCard2=\"pedra\" → retornou \"pedra\" ✓\nTeste 2: card1=\"papel\", card2=\"pedra\", opponentCard1=\"papel\", opponentCard2=\"tesoura\" → retornou \"papel\" ✓\nTeste 3: card1=\"tesoura\", card2=\"tesoura\", opponentCard1=\"pedra\", opponentCard2=\"papel\" → retornou \"tesoura\" ✓\nTeste 4: card1=\"pedra\", card2=\"pedra\", opponentCard1=\"papel\", opponentCard2=\"tesoura\" → retornou \"pedra\" ✓\nTeste 5: card1=\"papel\", card2=\"papel\", opponentCard1=\"pedra\", opponentCard2=\"tesoura\" → retornou \"papel\" ✓\nTeste 6: card1=\"tesoura\", card2=\"tesoura\", opponentCard1=\"pedra\", opponentCard2=\"papel\" → retornou \"tesoura\" ✓\nTeste 7: card1=\"pedra\", card2=\"papel\", opponentCard1=\"pedra\", opponentCard2=\"tesoura\" → retornou \"pedra\" ✓\nTeste 8: card1=\"pedra\", card2=\"tesoura\", opponentCard1=\"papel\", opponentCard2=\"papel\" → retornou \"pedra\" ✓\nTeste 9: card1=\"papel\", card2=\"tesoura\", opponentCard1=\"pedra\", opponentCard2=\"pedra\" → retornou \"papel\" ✓\nTeste 10: card1=\"pedra\", card2=\"tesoura\", opponentCard1=\"tesoura\", opponentCard2=\"papel\" → retornou \"pedra\" ✓\n\n<texto da IA preenchido>",
+      "thought": "<texto da IA preenchido>"
+    }
+  },
+  "enviar-print": {
+    "status": 200,
+    "corpo": {
+      "valid": true,
+      "answer": "aceita",
+      "thought": ""
+    }
+  },
+  "enviar-maior-64-kib": {
+    "status": 200,
+    "corpo": {
+      "valid": true,
+      "answer": "aceita",
+      "thought": ""
+    }
+  },
+  "sobras-encerramento": {
+    "script_antes": true,
+    "resposta": {
+      "status": 200,
+      "corpo": {
+        "message": "Sessão encerrada."
+      }
+    },
+    "container_depois": false,
+    "script_depois": true
+  },
+  "sobras-erro": {
+    "script_antes": true,
+    "resposta": {
+      "status": 200,
+      "corpo": {
+        "player1Choice": null,
+        "player2Choice": null,
+        "error": "EXECUTION_ERROR",
+        "errorDetail": "Erro proposital da conferência"
+      }
+    },
+    "container_depois": false,
+    "script_depois": true
+  },
+  "sobras-timeout": {
+    "script_antes": true,
+    "resposta": {
+      "status": 200,
+      "corpo": {
+        "player1Choice": null,
+        "player2Choice": null,
+        "error": "TIMEOUT",
+        "errorDetail": "Tempo limite do round atingido."
+      }
+    },
+    "container_depois": false,
+    "script_depois": true
+  },
+  "protecao-duelo": {
+    "rede": "none",
+    "somente_leitura": true,
+    "privilegiado": false,
+    "usuario": "65534:65534",
+    "cap_drop": [
+      "ALL"
+    ],
+    "security_opt": [
+      "no-new-privileges"
+    ],
+    "memoria_bytes": 134217728,
+    "nano_cpus": 500000000,
+    "pids": 64,
+    "auto_remove": true,
+    "montagens": [
+      {
+        "Type": "volume",
+        "Name": "wanda_runner_tmp",
+        "Destination": "/scripts",
+        "RW": false
+      }
+    ]
+  },
+  "sobras-reinicio": {
+    "script_antes": true,
+    "script_depois": true,
+    "resposta": {
+      "status": 200,
+      "corpo": {
+        "player1Choice": null,
+        "player2Choice": null,
+        "error": "SESSION_NOT_FOUND",
+        "errorDetail": "Sessão '<id da sessão>' não existe ou já foi encerrada."
+      }
+    }
+  }
+}

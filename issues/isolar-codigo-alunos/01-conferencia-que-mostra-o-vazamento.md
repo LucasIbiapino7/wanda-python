@@ -1,6 +1,6 @@
 # 01: Conferência que mostra o vazamento
 
-Status: a fazer
+Status: fazendo
 Bloqueado por: nada
 
 Spec: `spec.md` nesta pasta.
@@ -18,12 +18,45 @@ Script e respostas ficam nesta pasta. Não use pytest nem crie `test_*.py`. Prec
 - [ ] As funções espiãs passam pelo filtro de código malicioso e procuram um marcador colocado no código de outros alunos, sem se limitar à pasta usada hoje
 - [ ] A espionagem é conferida no testar, no enviar e no duelo, sempre com outros duelos abertos ao mesmo tempo
 - [ ] A espiã do duelo procura só o código de outros duelos: o adversário do mesmo duelo está fora do escopo
-- [ ] Confere se sobra script de aluno em disco depois de encerrar a sessão, de erro de execução, de tempo esgotado e de reinício do serviço com sessão aberta
-- [ ] Confere se sobra container de sessão depois de encerrar, de erro e de tempo esgotado
+- [x] Confere se sobra script de aluno em disco depois de encerrar a sessão, de erro de execução, de tempo esgotado e de reinício do serviço com sessão aberta
+- [x] Confere se sobra container de sessão depois de encerrar, de erro e de tempo esgotado
 - [ ] Inspeciona os containers em execução e registra as proteções e as montagens deles
-- [ ] Registra as respostas atuais de: várias rodadas na mesma sessão, `print()` na função, texto com acento e script maior que 64 KB
+- [x] Registra as respostas atuais de: várias rodadas na mesma sessão, `print()` na função, texto com acento e script maior que 64 KB
 - [ ] Cada verificação pode ser rodada separadamente, porque o ticket 02 só resolve o testar e o enviar
 - [ ] Na versão atual, acusa o vazamento no testar, no enviar e no duelo, e os scripts de duelo que sobram
-- [ ] O script apaga só os arquivos que ele mesmo criou no volume
-- [ ] Este arquivo explica como repetir a conferência
-- [ ] Nenhum código do serviço mudou
+- [x] O script apaga só os arquivos que ele mesmo criou no volume
+- [x] Este arquivo explica como repetir a conferência
+- [x] Nenhum código do serviço mudou
+
+## Como repetir a conferência
+
+Use uma instância local dedicada, com a rede externa `wanda-network` e a
+chave da OpenAI já configurada para as chamadas de testar. O caso
+`sobras-reinicio` reinicia o serviço com uma sessão sintética aberta.
+Execute na raiz do repositório.
+
+```powershell
+docker compose up --build -d
+docker compose run --rm --no-deps -T wanda-python python -B issues/isolar-codigo-alunos/conferir_api.py todos
+```
+
+Substitua `todos` por um caso, como `testar-print`, `enviar-maior-64-kib`,
+`duelo-varias-rodadas`, `sobras-timeout` ou `protecao-duelo`. Use
+`--help` para listar os nomes aceitos.
+
+O script imprime JSON. Nos cenários de testar, os campos preenchidos pela IA
+são normalizados para permitir a comparação. Nos cenários de limpeza, os
+campos `script_depois` e `container_depois` registram o que o serviço deixou
+antes que a conferência remova os recursos da própria sessão.
+
+## Comentários
+
+A [referência](respostas-atuais.json) registra 13 cenários executados no
+Docker. O script sintético de duelo permaneceu em disco após encerramento,
+erro, tempo esgotado e reinício. Os casos de encerramento, erro e tempo
+esgotado terminaram sem o container da sessão. A inspeção registrou as
+proteções e a montagem de um container de duelo em execução.
+
+O ticket segue aberto. A conferência entregue cobre as respostas da API e
+as verificações de recursos de sessões sintéticas. A leitura por uma sessão
+do código de outra ficou sem reprodução.
