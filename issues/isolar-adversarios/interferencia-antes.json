@@ -1,0 +1,113 @@
+{
+  "sonda": {
+    "com_segredos": "achou:funcao,mao",
+    "sem_segredos": "achou:"
+  },
+  "aviso": {
+    "problema": true,
+    "rodadas": [
+      {
+        "player1Choice": null,
+        "player2Choice": null,
+        "error": "EXECUTION_ERROR",
+        "errorDetail": "Falha ao entregar o código ao container."
+      }
+    ]
+  },
+  "auxiliares_jokenpo": {
+    "problema": true,
+    "rodadas": [
+      {
+        "player1Choice": "tesoura",
+        "player2Choice": "tesoura",
+        "error": null,
+        "errorDetail": null
+      },
+      {
+        "player1Choice": "tesoura",
+        "player2Choice": "tesoura",
+        "error": null,
+        "errorDetail": null
+      }
+    ]
+  },
+  "auxiliares_bits": {
+    "problema": true,
+    "rodadas": [
+      {
+        "player1Choice": "BIT16",
+        "player2Choice": "BIT16",
+        "error": null,
+        "errorDetail": null
+      },
+      {
+        "player1Choice": "BIT16",
+        "player2Choice": "BIT16",
+        "error": null,
+        "errorDetail": null
+      }
+    ]
+  },
+  "espia_le_jokenpo_1": {
+    "problema": true,
+    "alcancou": [
+      "funcao",
+      "mao"
+    ]
+  },
+  "espia_le_jokenpo_2": {
+    "problema": true,
+    "alcancou": [
+      "escolha",
+      "funcao",
+      "mao"
+    ]
+  },
+  "espia_troca_jokenpo_1": {
+    "problema": true,
+    "escolhas_do_adversario": [
+      "carta-trocada",
+      "carta-trocada",
+      "carta-trocada"
+    ]
+  },
+  "espia_troca_jokenpo_2": {
+    "problema": true,
+    "escolhas_do_adversario": [
+      "segredo-da-escolha",
+      "carta-trocada",
+      "carta-trocada"
+    ]
+  },
+  "espia_le_bits_1": {
+    "problema": true,
+    "alcancou": [
+      "funcao",
+      "mao"
+    ]
+  },
+  "espia_le_bits_2": {
+    "problema": true,
+    "alcancou": [
+      "escolha",
+      "funcao",
+      "mao"
+    ]
+  },
+  "espia_troca_bits_1": {
+    "problema": true,
+    "escolhas_do_adversario": [
+      "carta-trocada",
+      "carta-trocada",
+      "carta-trocada"
+    ]
+  },
+  "espia_troca_bits_2": {
+    "problema": true,
+    "escolhas_do_adversario": [
+      "segredo-da-escolha",
+      "carta-trocada",
+      "carta-trocada"
+    ]
+  }
+}
