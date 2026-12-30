@@ -1,6 +1,6 @@
 # 01: Conferência que mostra o vazamento
 
-Status: fazendo
+Status: feito
 Bloqueado por: nada
 
 Spec: `spec.md` nesta pasta.
@@ -62,6 +62,7 @@ erro, tempo esgotado e reinício. Os casos de encerramento, erro e tempo
 esgotado terminaram sem o container da sessão. A inspeção registrou as
 proteções e as montagens dos containers de testar, enviar e duelar em execução.
 
-O ticket segue aberto. A conferência entregue cobre as respostas da API e
-as verificações de recursos de sessões sintéticas. A leitura por uma sessão
-do código de outra ficou sem reprodução.
+O ticket foi encerrado com a conferência das respostas da API, dos recursos
+das sessões sintéticas e da montagem compartilhada observada pelo Docker.
+A leitura por uma sessão do código de outra ficou sem reprodução. Essa
+ressalva foi aceita para avançar com o ticket 02.
