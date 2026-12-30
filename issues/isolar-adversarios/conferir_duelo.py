@@ -1,7 +1,7 @@
 """Confere o comportamento do duelo pela API HTTP."""
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor, TimeoutError
+from concurrent.futures import ThreadPoolExecutor, wait
 from contextlib import ExitStack
 import json
 from threading import Event
@@ -14,8 +14,10 @@ ESTADO = "rodadas = []\n" + ASSINATURA + (
     "    rodadas.append(card1)\n"
     "    return card1 if len(rodadas) == 1 else card2\n"
 )
-ERRO_1 = ASSINATURA + "    raise ValueError('conferencia jogador 1')\n"
-ERRO_2 = ASSINATURA + "    raise ValueError('conferencia jogador 2')\n"
+DETALHE_1 = "conferencia jogador 1"
+DETALHE_2 = "conferencia jogador 2"
+ERRO_1 = ASSINATURA + f"    raise ValueError({DETALHE_1!r})\n"
+ERRO_2 = ASSINATURA + f"    raise ValueError({DETALHE_2!r})\n"
 LACO_DENTRO = ASSINATURA + "    while True:\n        pass\n"
 LACO_FORA = "while True:\n    pass\n" + NORMAL
 MAOS = (["pedra", "papel", "tesoura"], ["tesoura", "pedra", "papel"])
@@ -24,11 +26,11 @@ ESPERA = 1
 
 # erro_1 e laco_dentro também servem para exercitar a devolução de vagas.
 FALHAS = {
-    "erro_1": (ERRO_1, NORMAL, "EXECUTION_ERROR"),
-    "erro_2": (NORMAL, ERRO_2, "EXECUTION_ERROR"),
-    "erro_dos_dois": (ERRO_1, ERRO_2, "EXECUTION_ERROR"),
-    "laco_dentro": (LACO_DENTRO, NORMAL, "TIMEOUT"),
-    "laco_fora": (LACO_FORA, NORMAL, "TIMEOUT"),
+    "erro_1": (ERRO_1, NORMAL, "EXECUTION_ERROR", DETALHE_1),
+    "erro_2": (NORMAL, ERRO_2, "EXECUTION_ERROR", DETALHE_2),
+    "erro_dos_dois": (ERRO_1, ERRO_2, "EXECUTION_ERROR", DETALHE_1),
+    "laco_dentro": (LACO_DENTRO, NORMAL, "TIMEOUT", None),
+    "laco_fora": (LACO_FORA, NORMAL, "TIMEOUT", None),
 }
 
 
@@ -61,7 +63,7 @@ class API:
     def fechar(self, sessao):
         return self.requisicao("DELETE", f"/session/{sessao}")
 
-    def rodada(self, sessao, erro=None, escolhas=(None, None)):
+    def rodada(self, sessao, erro=None, escolhas=(None, None), detalhe=None):
         resposta = self.requisicao("POST", "/session/execute", {
             "sessionId": sessao,
             "player1Parameters": MAOS[0],
@@ -69,28 +71,26 @@ class API:
         })
         exigir(resposta["error"], erro)
         exigir((resposta["player1Choice"], resposta["player2Choice"]), escolhas)
+        if detalhe is not None:
+            exigir(resposta["errorDetail"], detalhe)
         if resposta["errorDetail"]:
             resposta["errorDetail"] = resposta["errorDetail"].replace(sessao, "<id da sessão>")
         return resposta
 
 
 def conferir_rodadas(api, caso):
-    if caso == "estado":
-        sessao = api.abrir(ESTADO, NORMAL)
-        try:
+    codigo1, codigo2, erro, detalhe = FALHAS.get(caso, (ESTADO, NORMAL, None, None))
+    sessao = api.abrir(codigo1, codigo2)
+    try:
+        if erro is None:
             return [
                 api.rodada(sessao, escolhas=("pedra", "tesoura")),
                 api.rodada(sessao, escolhas=("papel", "tesoura")),
                 api.rodada(sessao, escolhas=("papel", "tesoura")),
             ]
-        finally:
-            api.fechar(sessao)
 
-    codigo1, codigo2, erro = FALHAS[caso]
-    sessao = api.abrir(codigo1, codigo2)
-    try:
         return {
-            "falha": api.rodada(sessao, erro),
+            "falha": api.rodada(sessao, erro, detalhe=detalhe),
             "apos_falha": api.rodada(sessao, "SESSION_NOT_FOUND"),
         }
     finally:
@@ -112,17 +112,14 @@ def criar_em_fila(api, executor, limpeza):
 
 
 def exigir_espera(pedido):
-    try:
-        pedido.result(timeout=ESPERA)
-    except TimeoutError:
-        if pedido.done():
-            pedido.result()
-        return
-    raise ValueError("A API abriu uma sessão com as quatro vagas ocupadas")
+    concluidos, _ = wait([pedido], timeout=ESPERA)
+    if concluidos or pedido.done():
+        pedido.result()
+        raise ValueError("A API abriu uma sessão com as quatro vagas ocupadas")
 
 
 def conferir_vagas(api, motivo):
-    codigo1, codigo2, erro = FALHAS.get(motivo, (NORMAL, NORMAL, None))
+    codigo1, codigo2, erro, detalhe = FALHAS.get(motivo, (NORMAL, NORMAL, None, None))
     with ThreadPoolExecutor(max_workers=1) as executor, ExitStack() as fila, ExitStack() as abertas:
         alvo = api.abrir(codigo1, codigo2)
         abertas.callback(api.fechar, alvo)
@@ -133,11 +130,13 @@ def conferir_vagas(api, motivo):
             restantes.append(sessao)
 
         quinta = criar_em_fila(api, executor, fila)
+        api.rodada(restantes[0], escolhas=("pedra", "tesoura"))
         exigir_espera(quinta)
-        liberacao = api.rodada(alvo, erro) if erro else api.fechar(alvo)
+        liberacao = api.rodada(alvo, erro, detalhe=detalhe) if erro else api.fechar(alvo)
         reposicao = api.rodada(quinta.result(), escolhas=("pedra", "tesoura"))
 
         sexta = criar_em_fila(api, executor, fila)
+        api.rodada(restantes[0], escolhas=("pedra", "tesoura"))
         exigir_espera(sexta)
         api.fechar(restantes[0])
         nova_vaga = api.rodada(sexta.result(), escolhas=("pedra", "tesoura"))
