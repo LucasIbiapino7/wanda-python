@@ -49,7 +49,7 @@ async def _reaper_loop() -> None:
             ]
             for sid in abandonadas:
                 logger.warning("Faxineiro matando sessao abandonada. session_id=%s", sid)
-                await _kill_session(sid)
+                await _kill_session(sid, wait_for_start=False)
         except Exception as e:
             logger.warning("Erro no faxineiro de sessoes. excecao=%s", type(e).__name__)
 
@@ -383,7 +383,7 @@ async def execute_round(session_id: str, params_p1: list, params_p2: list, timeo
     except asyncio.TimeoutError:
         logger.error("Timeout no round. session_id=%s erro=TIMEOUT", session_id)
         # encerra a sessão — container travado não é aproveitável
-        await _kill_session(session_id)
+        await _kill_session(session_id, wait_for_start=False)
         return {
             "ok": False,
             "player1Choice": None,
@@ -419,7 +419,7 @@ async def close_session(session_id: str) -> None:
     logger.info("Sessao encerrada. session_id=%s", session_id)
 
 
-async def _kill_session(session_id: str) -> None:
+async def _kill_session(session_id: str, *, wait_for_start: bool = True) -> None:
     session = _sessions.pop(session_id, None)
     if session is None:
         return
@@ -429,8 +429,16 @@ async def _kill_session(session_id: str) -> None:
     _session_limit.release()
 
     delivery = session["delivery"]
-    if delivery is not asyncio.current_task():
-        await asyncio.shield(delivery)
+    wait_for_delivery = delivery is not asyncio.current_task()
+    removal = asyncio.create_task(_remove_session_container(session_id, session, wait_for_delivery))
+    # Um timeout de rodada ou o faxineiro podem seguir enquanto o Docker cria.
+    if wait_for_start or delivery.done():
+        await asyncio.shield(removal)
+
+
+async def _remove_session_container(session_id: str, session: dict, wait_for_delivery: bool) -> None:
+    if wait_for_delivery:
+        await session["delivery"]
 
     process = session["process"]
     container_name = session["container_name"]
